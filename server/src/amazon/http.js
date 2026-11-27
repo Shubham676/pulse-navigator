@@ -21,7 +21,14 @@ export async function lwaAccessToken({ tokenUrl = "https://api.amazon.com/auth/o
     body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId, client_secret: clientSecret })
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new AmazonError(`Amazon sign-in failed: ${body.error_description || body.error || res.status}. Check the refresh token and app credentials.`, res.status, body);
+  if (!res.ok) {
+    const hint = body.error === "invalid_client"
+      ? "Amazon did not accept the LWA client ID or client secret. Copy both from your app's LWA credentials (they start with amzn1.application-oa2-client. and amzn1.oa2-cs.)."
+      : body.error === "invalid_grant"
+        ? "Amazon did not accept the refresh token. Use a production token from Authorize in Seller Central, made with this same app. Sandbox tokens do not work here."
+        : "Check the refresh token and app credentials.";
+    throw new AmazonError(`Amazon sign-in failed: ${body.error_description || body.error || res.status}. ${hint}`, res.status, body);
+  }
   tokenCache.set(key, { token: body.access_token, exp: Date.now() + (body.expires_in - 60) * 1000 });
   return body.access_token;
 }

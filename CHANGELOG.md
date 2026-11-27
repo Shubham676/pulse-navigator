@@ -2,6 +2,12 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.8.2 (27 Nov 2026)
+
+- Amazon, Ads and other connection forms: browsers no longer fill in a saved email and password in the client ID and client secret boxes.
+- Amazon connection checks the values before sending: the refresh token must start with Atzr|, the client ID with amzn1.application-oa2-client. and the secret with amzn1.oa2-cs.
+- Clearer Amazon sign-in errors: says whether Amazon rejected the app credentials or the refresh token (for example a sandbox token).
+
 ## 1.8.1 (18 Nov 2026)
 
 - Connections: logos for Amazon, Flipkart, Meesho, Myntra, AJIO, Nykaa, FirstCry, JioMart, Tata CLiQ, Snapdeal, Blinkit, Zepto, Swiggy Instamart and BigBasket (web/public/logos). Other platforms keep their letter tiles until a logo is added.
