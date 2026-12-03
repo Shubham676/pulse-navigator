@@ -111,6 +111,7 @@ document.addEventListener("click", async e => {
     case "inttest": { const r = await act(() => api("POST", `/api/integrations/${d.id}/test`), b); if (r) { toast(r.message); intReset(); render(); } break; }
     case "intdel": confirmModal("Disconnect?", "The saved credentials and webhook address are deleted. Events already received are deleted too.", "Disconnect", async yb => { const r = await act(() => api("DELETE", `/api/integrations/${d.id}`), yb, "Disconnected"); if (r) { closeModal(); intReset(); render(); } }); break;
     case "introtate": confirmModal("Get a new webhook address?", "The current address and signing secret stop working immediately. Update them wherever you set them up.", "Get new address", async yb => { const r = await act(() => api("POST", `/api/integrations/${d.id}/rotate`), yb, "New address ready"); if (r) { closeModal(); intReset(); render(); } }); break;
+    case "veldetail": { const r = S.velTrack?.results?.[Number(d.i)]; if (r) modal(`<h3 style="margin-top:0">AWB ${esc(r.awb)}</h3><pre style="white-space:pre-wrap;font-size:12px;max-height:60vh;overflow:auto">${esc(JSON.stringify(r.raw, null, 2))}</pre><div style="text-align:right"><button class="btn" data-act="close">Close</button></div>`); break; }
     case "costjump": $("costs")?.scrollIntoView({ behavior: "smooth" }); break;
     case "costadd": costRead().items.push({ sku: "", qty: 1 }); render(); break;
     case "costrm": { const f = costRead(); f.items.splice(Number(d.i), 1); if (!f.items.length) f.items.push({ sku: "", qty: 1 }); render(); break; }
@@ -169,6 +170,11 @@ document.addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, id = f.id, v = x => ($(x) ? $(x).value.trim() : ""), btn = f.querySelector("button[type=submit]");
   if (id === "authForm") return submitAuth(f);
+  if (id === "velTrackForm") {
+    const q = v("velAwbs"); if (!q) { toast("Enter one or more AWB numbers."); return; }
+    const r = await act(() => api("POST", "/api/integrations/velocity/track", { awbs: q }), btn);
+    if (r) { S.velTrack = { q, results: r.results }; render(); } return;
+  }
   if (id === "costForm") {
     const c = costRead(), n = x => Number(String(x || "0").replace(/[₹,\s]/g, ""));
     if (!c.sku) { toast(c.kind === "bundle" ? "Enter the bundle's SKU." : "Choose a product."); return; }

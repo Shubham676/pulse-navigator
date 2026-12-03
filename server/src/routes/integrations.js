@@ -101,6 +101,19 @@ export default async function integrationRoutes(app) {
     return { ...result, integration: present(fresh, p, { admin: true }) };
   });
 
+  // Velocity Shipping: track shipments by AWB with the saved credentials
+  app.post("/api/integrations/velocity/track", { preHandler: requireAuth }, async req => {
+    requireOrg(req); canEdit(req);
+    const awbs = [...new Set(String(req.body?.awbs || "").split(/[\s,;]+/).map(x => x.trim()).filter(x => /^[A-Za-z0-9-]{4,40}$/.test(x)))].slice(0, 50);
+    if (!awbs.length) throw new HttpError(400, "Enter one or more AWB numbers.");
+    const row = await one("select * from integrations where org_id=$1 and platform='velocity'", [req.org.id]);
+    if (!row) throw new HttpError(400, "Connect Velocity first.");
+    const fields = { ...row.settings, ...(row.secrets_enc ? decrypt(row.secrets_enc) : {}) };
+    const { velocityTrack } = await import("../integrations/velocity.js");
+    try { return { results: await velocityTrack(fields, awbs) }; }
+    catch (e) { throw new HttpError(502, e.message); }
+  });
+
   app.post("/api/integrations/:platform/test", { preHandler: requireAuth }, async req => {
     canAdmin(req);
     const p = platformOr404(req.params.platform);

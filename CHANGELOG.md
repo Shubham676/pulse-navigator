@@ -2,6 +2,13 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.9.0 (3 Dec 2026)
+
+- Connections: new **Velocity Shipping** connection (dashboard.velocity.in), under Shipping and order management. Connect with the Velocity API username and password, or an API key from the Velocity dashboard; "Save and test" signs in to Velocity to check them.
+- Once connected, **Track shipments** on the Velocity page shows live status, courier, last location and time for up to 50 AWBs at once, with full details per AWB.
+- Velocity events can be sent to the connection's webhook address like other platforms.
+- New API: POST /api/integrations/velocity/track. Velocity sign-in tokens are reused for about 20 hours.
+
 ## 1.8.2 (27 Nov 2026)
 
 - Amazon, Ads and other connection forms: browsers no longer fill in a saved email and password in the client ID and client secret boxes.

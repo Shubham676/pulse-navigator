@@ -95,7 +95,15 @@ function connectionPage(id) {
       <h4 style="margin:18px 0 6px">Recent events</h4>${!canEdit() ? `<p class="note">Members and above can see events.</p>` : !ev || ev.loading ? `<p class="note">Loading…</p>` : eventsTable(ev.events, false)}`, { right: it ? `<span class="pill info">${num(it.events)} received</span>` : "" });
   return top
     + (p.note ? `<div class="lcd" style="margin-bottom:14px">${esc(p.note)}</div>` : "")
-    + `<div class="grid g2">${card(p.id === "webhook_out" ? "Where to send events" : p.fields.length ? "API connection" : "Connection", form + statusLine + actions + (p.id === "webhook_out" ? secretRow : ""))}${webhookCard}</div>`;
+    + `<div class="grid g2">${card(p.id === "webhook_out" ? "Where to send events" : p.fields.length ? "API connection" : "Connection", form + statusLine + actions + (p.id === "webhook_out" ? secretRow : ""))}${webhookCard}</div>`
+    + (p.id === "velocity" ? velocityTrackCard(it) : "");
+}
+function velocityTrackCard(it) {
+  if (!it) return "";
+  const t = S.velTrack || {}, rows = t.results || [];
+  const tbl = !rows.length ? "" : `<div class="tw" style="margin-top:12px"><table><thead><tr><th class="l">AWB</th><th class="l">Status</th><th class="l">Courier</th><th class="l">Last location</th><th class="l">Updated</th><th></th></tr></thead><tbody>${rows.map((r, i) =>
+    `<tr><td class="l"><b>${esc(r.awb)}</b></td><td class="l">${r.found ? esc(r.status || "–") : `<span class="note">Not found</span>`}</td><td class="l">${esc(r.courier || "–")}</td><td class="l">${esc(r.location || "–")}</td><td class="l">${esc(r.updatedAt || "–")}</td><td>${r.raw ? `<button type="button" class="btn sm ghost" data-act="veldetail" data-i="${i}">Details</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div style="margin-top:16px">${card("Track shipments", `<form id="velTrackForm" class="form"><label class="f" style="flex:1">AWB numbers<input class="inp" id="velAwbs" placeholder="Up to 50, separated by commas or spaces" value="${esc(t.q || "")}"></label><button class="btn pri" type="submit">Track</button></form>${tbl}`, { sub: "Live status from Velocity for shipments booked through your Velocity account." })}</div>`;
 }
 
 function eventsTable(events, showPlatform) {

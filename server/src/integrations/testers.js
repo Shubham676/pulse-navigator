@@ -55,6 +55,13 @@ export const TESTERS = {
     if (!d.token) throw new Error("Shiprocket did not accept this API user.");
     return `Shiprocket accepted the API user${d.company_id ? ` (company ${d.company_id})` : ""}.`;
   },
+  async velocity(f) {
+    if (!f.api_key && !(f.username && f.password)) throw new Error("Enter the API username and password, or an API key.");
+    const { velocityToken, velocityTrack } = await import("./velocity.js");
+    await velocityToken(f, { fresh: true });
+    await velocityTrack(f, ["PULSETEST0000"]);   // checks the token works on a real API call
+    return f.api_key ? "Velocity accepted the API key." : "Velocity accepted the API username and password.";
+  },
   async webhook_out(f, ctx) {
     const u = safeUrl(f.url);
     const body = JSON.stringify({ event: "pulse.test", sentAt: new Date().toISOString(), brand: ctx.orgName, message: "Test event from Pulse Navigator" });

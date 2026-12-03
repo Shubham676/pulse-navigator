@@ -63,6 +63,9 @@ export const PLATFORMS = [
 
   { id: "shiprocket", name: "Shiprocket", category: "Shipping and order management", color: "#7A3FF2", letters: "SR", access: "api", webhook: "generic",
     fields: [T("email", "API user email"), S("password", "API user password")], note: "In Shiprocket: Settings → API → Configure → create an API user. Use that user here, not your main login." },
+  { id: "velocity", name: "Velocity Shipping", category: "Shipping and order management", color: "#1B4DFF", letters: "Ve", access: "api", webhook: "generic",
+    fields: [T("username", "API username", { required: false }), S("password", "API password", { required: false }), S("api_key", "Or: API key from the Velocity dashboard", { required: false })],
+    note: "Velocity Shipping (dashboard.velocity.in). Use the API username and password Velocity gives you, or an API key generated in the Velocity dashboard. Not your dashboard login. Once connected, you can track shipments by AWB below." },
   { id: "delhivery", name: "Delhivery", category: "Shipping and order management", color: "#E31E24", letters: "De", access: "keys", webhook: "generic", fields: [S("api_token", "API token")] },
   partner("unicommerce", "Unicommerce", "Shipping and order management", "#1D4ED8", "U"),
   partner("easyecom", "EasyEcom", "Shipping and order management", "#0F9D58", "EE"),
