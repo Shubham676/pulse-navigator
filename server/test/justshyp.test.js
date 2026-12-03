@@ -21,7 +21,7 @@ const mock = http.createServer((req, res) => {
       const page = Number(u.searchParams.get("page") || 1);
       if (page === 1) return ok({ total_pages: 2, results: [
         { waybill_number: "JS1001", client_order_id: "#2001", status: "in_transit", courier_name: "Delhivery Surface", payment_mode: "COD", cod_amount: 799, updated_on: "2026-12-03T10:00:00+05:30" },
-        { waybill_number: "JS1002", client_order_id: "#2002", status: "delivered", courier_name: "Xpressbees", updated_on: "2026-12-02T18:00:00+05:30" }] });
+        { waybill_number: "JS1002", client_order_id: "#1099#45790", status: "delivered", courier_name: "Xpressbees", updated_on: "2026-12-02T18:00:00+05:30" }] });
       return ok({ total_pages: 2, results: [{ waybill_number: "JS1003", client_order_id: "#2003", status: "pickup_scheduled", order_type: "reverse" }] });
     }
     if (u.pathname === "/api/v3/ndr-shipments") {
@@ -74,6 +74,7 @@ test("JustShyp: Sync now pulls all pages and NDRs into shipments; tracking and l
   assert.equal(a.sub_status, "customer_not_available");
   assert.equal(a.order_ref, "#2001");
   assert.equal(d.counts.delivered, 1);
+  assert.equal(d.shipments.find(x => x.awb === "JS1002").order_ref, "#1099", "JustShyp's own ID after the order number is dropped");
   assert.equal(d.shipments.find(x => x.awb === "JS1003").shipment_type, "return");
 
   // A second sync doesn't duplicate history
@@ -104,4 +105,32 @@ test("JustShyp: scheduled sync job runs from the queue", async () => {
   await t.db.q("delete from jobs");
   assert.equal(await enqueue(org.org_id, "justshyp_sync"), true);
   assert.equal(await enqueue(org.org_id, "justshyp_sync"), false, "one pending job per brand");
+});
+
+test("JustShyp Passbook CSV: charges per AWB reach the Shopify order next to the shipping the customer paid", async () => {
+  const org = (await t.db.one("select org_id from integrations where platform='justshyp'")).org_id;
+  await t.db.q(`insert into shopify_orders (org_id, order_id, name, created_at, updated_at, financial_status, fulfillment_status, is_cod, subtotal, shipping, total, refunded)
+    values ($1,'gid://shopify/Order/9099','#1099','2026-12-01T13:59:00Z','2026-12-01T13:59:00Z','PAID','FULFILLED',false,168.30,45,213.30,0)`, [org]);
+  const csv = "Date / Time,Type,AWB / Ref,Order,Description,Amount,Running balance\r\n"
+    + "1 Dec 2026 19:40,Freight,JS1002,#45790,Freight + GST for AWB JS1002,-₹43.66,-₹1021.47\r\n"
+    + "2 Dec 2026 10:00,Freight,JS1003,#47192,Freight + GST for AWB JS1003,-₹43.66,-₹1065.13\r\n"
+    + "2 Dec 2026 10:05,Refund,JS1003,#47192,Freight refund for cancelled AWB JS1003,+₹43.66,-₹1021.47\r\n"
+    + "2 Dec 2026 11:00,Freight,JS1001,#2001,RTO freight + GST for AWB JS1001,-₹55.46,-₹1076.93\r\n"
+    + "2 Dec 2026 11:00,Freight,JS1001,#2001,COD charges refund for RTO AWB JS1001,+₹23,-₹1053.93\r\n"
+    + "26 Nov 2026 09:00,COD adjustment,—,—,Freight charges deducted against COD available,+₹1082,-₹390.55\r\n";
+  const boundary = "----pulse";
+  const body = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="passbook.csv"\r\nContent-Type: text/csv\r\n\r\n${csv}\r\n--${boundary}--\r\n`);
+  const r = await t.app.inject({ method: "POST", url: "/api/imports", headers: { "content-type": `multipart/form-data; boundary=${boundary}`, "x-pulse": "1", cookie: u.cookie }, payload: body });
+  assert.equal(r.statusCode, 200, r.body);
+  assert.equal(r.json().results[0].report, "justshyp_passbook", r.body);
+
+  const o = (await u.req("GET", "/api/orders/shopify/" + encodeURIComponent("gid://shopify/Order/9099"))).json();
+  assert.equal(Number(o.order.shipping), 45);
+  assert.equal(o.shipments.length, 1);
+  assert.equal(o.shipments[0].source, "justshyp", "synced source kept");
+  assert.equal(Number(o.shipments[0].ship_cost), 43.66);
+  const c = await t.db.one("select * from shipment_costs where org_id=$1 and awb='JS1003'", [org]);
+  assert.equal(Number(c.ship_cost), 0, "cancelled AWB: freight refunded");
+  const rto = await t.db.one("select * from shipment_costs where org_id=$1 and awb='JS1001'", [org]);
+  assert.equal(Number(rto.rto_charge), 55.46); assert.equal(Number(rto.cod_charge), -23); assert.equal(Number(rto.ship_cost), 32.46);
 });

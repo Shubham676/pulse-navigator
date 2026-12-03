@@ -88,6 +88,9 @@ export async function justshypTrack(f, awbs) {
   return out;
 }
 
+// JustShyp order numbers carry its own ID after the store's: "#1099#45790" is Shopify order #1099
+export const channelOrder = v => { const m = String(v || "").match(/^#?([^#]+)#[^#]+$/); return m ? "#" + m[1] : String(v || ""); };
+
 // A JustShyp shipment (from shipment-list or shipments-details) → the flat body applyShipmentEvent understands
 export function toShipmentBody(s) {
   const awb = pick(s, ["waybill_number", "awb", "awb_number", "tracking_number"]);
@@ -96,7 +99,7 @@ export function toShipmentBody(s) {
   const updated = pick(s, ["status_updated_on", "status_time", "updated_on", "updated_at", "last_update", "last_status_time"]);
   const type = pick(s, ["order_type", "shipment_type", "type"]).toLowerCase();
   return {
-    awb, shipment_id: pick(s, ["shipment_id", "id"]), order_id: pick(s, ["client_order_id", "channel_order_id", "order_id"]),
+    awb, shipment_id: pick(s, ["shipment_id", "id"]), order_id: channelOrder(pick(s, ["client_order_id", "channel_order_id", "order_id"])),
     current_status: status, courier_name: pick(s, ["courier_name", "courier", "carrier", "courier_partner", "express_type"]),
     current_timestamp: updated || undefined,
     event_id: `justshyp:${status}${updated ? "@" + updated : ""}`,
@@ -134,7 +137,7 @@ export async function syncJustShyp(db, orgId, f) {
       if (!awb) continue;
       const at = pick(r, ["ndr_time", "ofd_time"]);
       const status = ndr_type === "rto" ? "rto_initiated" : "ndr_raised";
-      await applyShipmentEvent(db, orgId, "justshyp", { awb, order_id: pick(r, ["channel_order_id", "client_order_id"]) || undefined, current_status: status,
+      await applyShipmentEvent(db, orgId, "justshyp", { awb, order_id: channelOrder(pick(r, ["channel_order_id", "client_order_id"])) || undefined, current_status: status,
         current_timestamp: at || undefined, event_id: `justshyp:${status}@${at || awb}`, scans: pick(r, ["ndr_reason"]) ? [{ activity: pick(r, ["ndr_reason"]) }] : undefined });
       ndr++;
     }

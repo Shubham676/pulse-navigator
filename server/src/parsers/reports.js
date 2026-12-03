@@ -417,6 +417,33 @@ export const REPORTS = [
     }
   },
   {
+    id: "justshyp_passbook", label: "JustShyp Passbook (freight, RTO and COD charges by AWB)", group: "Shipping",
+    how: "In JustShyp go to Passbook and click Export CSV, then upload the file. Pulse Navigator adds up each AWB's freight, RTO freight, COD charges and refunds (a cancelled AWB's refund cancels its freight) and shows the cost on each order.",
+    detect: h => any(h, "awbref", "awb", "awbno", "awbnumber") && has(h, "description") && any(h, "amount", "amountinr") && any(h, "runningbalance", "balance", "type"),
+    async save(c, orgId, rows) {
+      const by = new Map();
+      for (const r of rows) {
+        const awb = String(pick(r, "awbref", "awb", "awbno", "awbnumber")).trim().replace(/^'/, "").slice(0, 60);
+        if (!awb || /^[—–-]$/.test(awb) || !/^[A-Za-z0-9-]{6,}$/.test(awb)) continue;   // wallet top-ups and COD remittances have no AWB
+        const desc = String(pick(r, "description")).toLowerCase(), amt = money(pick(r, "amount", "amountinr"));
+        if (amt == null) continue;
+        const cost = -amt;   // debits are negative in the passbook; refunds positive
+        const x = by.get(awb) || { awb, freight: 0, rto: 0, cod: 0, other: 0, at: null };
+        if (/cod/.test(desc)) x.cod += cost;
+        else if (/rto/.test(desc)) x.rto += cost;
+        else if (/weight|discrepan/.test(desc)) x.other += cost;
+        else x.freight += cost;   // "Freight + GST" and "Freight refund for cancelled AWB"
+        const at = parseDate(pick(r, "datetime", "date", "createdat"));
+        if (at && (!x.at || at < x.at)) x.at = at;
+        by.set(awb, x);
+      }
+      const r2 = v => Math.round(v * 100) / 100, list = [...by.values()].map(x => ({ awb: x.awb, orderRef: null, carrier: null, status: null, type: x.rto > 0 ? "rto" : null,
+        at: x.at ? x.at.toISOString() : null, deliveredAt: null, freight: r2(x.freight), cod: x.cod ? r2(x.cod) : null, rto: x.rto ? r2(x.rto) : null, other: x.other ? r2(x.other) : null,
+        total: r2(x.freight + x.rto + x.cod + x.other), weight: null, charged: null, zone: null, pay: null, codAmount: null, isRto: x.rto > 0 }));
+      return { saved: await saveChargeRows(c, orgId, list), ...span(list.filter(x => x.at).map(x => istDay(new Date(x.at)))) };
+    }
+  },
+  {
     id: "shipping_charges", label: "Shipping charges by AWB (Velocity, Shiprocket or any courier)", group: "Shipping",
     how: "From your shipping partner's billing or shipments report (Velocity, Shiprocket, Delhivery and others): download the shipments or shipping-charges report with AWB, order number, courier, freight, COD and RTO charges, and upload it. Pulse Navigator adds the charges to each order.",
     detect: h => any(h, ...AWB_COLS) && any(h, ...FREIGHT_COLS, ...RTO_COLS, ...TOTAL_COLS),
@@ -464,7 +491,7 @@ export const REPORTS = [
   }
 ];
 
-export const KNOWN_HEADERS = new Set(["amazonorderid", "sku", "purchasedate", "itemprice", "quantity", "afnfulfillablequantity", "sellersku", "itemname", "asin1", "returndate", "orderid", "returnrequestdate",
+export const KNOWN_HEADERS = new Set(["awbref", "runningbalance", "description", "amazonorderid", "sku", "purchasedate", "itemprice", "quantity", "afnfulfillablequantity", "sellersku", "itemname", "asin1", "returndate", "orderid", "returnrequestdate",
   "merchantsku", "issuedescription", "childasin", "sessionstotal", "sessions", "date", "orderedproductsales", "campaignname", "impressions", "clicks", "spend", "customersearchterm", "placement",
   "advertisedsku", "targeting", "datetime", "settlementid", "type", "total", "couponid", "couponname", "budget", "dealid", "glanceviews", "asin", "uniquecustomers", "cogs", "costperunit",
   "bulletpoint1", "mainimageurl", "amounttype", "amountdescription", "posteddate", "itemsku", "productname", "status", "reason", "matchtype", "adgroupname", "portfolioname", "startdate", "enddate", "productsales", "sellingfees", "fbafees",

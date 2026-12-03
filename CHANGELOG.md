@@ -2,6 +2,12 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.13.0 (3 Dec 2026)
+
+- Order details: the totals now show **Shipping charged (Shopify)**, what the customer paid, next to **Shipping cost (JustShyp / Velocity…)**, what the shipping partner billed for that order's shipments, and the **Shipping profit / loss**. Self-shipped Amazon orders get the same rows. Before charges arrive the cost says "Not billed yet".
+- New upload: **JustShyp Passbook** (Passbook › Export CSV). Adds up each AWB's freight, RTO freight, COD charges and refunds, so a cancelled AWB costs nothing, and puts the cost on the order. JustShyp's API doesn't share charges, so this is how they get in.
+- JustShyp shipments now link to their Shopify orders: JustShyp's order number "#1099#45790" is read as Shopify order #1099. Press Sync now once to relink shipments already synced.
+
 ## 1.12.0 (3 Dec 2026)
 
 - Connections: new **JustShyp** connection (app.justshyp.com), under Shipping and order management. Paste the API access-token from JustShyp (Settings › Shipping › API docs › Rotate key), or use your JustShyp email and password; "Save and test" checks it against JustShyp's warehouse list.
