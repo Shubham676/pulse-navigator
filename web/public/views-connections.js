@@ -96,18 +96,22 @@ function connectionPage(id) {
   return top
     + (p.note ? `<div class="lcd" style="margin-bottom:14px">${esc(p.note)}</div>` : "")
     + `<div class="grid g2">${card(p.id === "webhook_out" ? "Where to send events" : p.fields.length ? "API connection" : "Connection", form + statusLine + actions + (p.id === "webhook_out" ? secretRow : ""))}${webhookCard}</div>`
-    + (p.id === "velocity" ? velocityShipmentsCard(it) + velocityTrackCard(it) : "");
+    + (p.id === "justshyp" ? justshypSyncCard(it) : "")
+    + (p.id === "velocity" || p.id === "justshyp" ? velocityShipmentsCard(it, p) + velocityTrackCard(it, p) : "");
 }
 const VEL_GROUPS = [["", "All"], ["pending_pickup", "Pickup pending"], ["in_transit", "In transit"], ["out_for_delivery", "Out for delivery"], ["delivered", "Delivered"], ["ndr", "NDR"], ["rto", "RTO"], ["returns", "Returns"], ["cancelled", "Cancelled"], ["late", "Past delivery date"]];
+// Live shipments and AWB tracking are shared by Velocity and JustShyp; S.velPlat says which partner's page is open.
 function velLoad() {
-  const f = S.velF || (S.velF = { group: "", q: "", days: 30 });
-  S.velShip = { loading: true };
-  api("GET", `/api/integrations/velocity/shipments?days=${f.days}&group=${encodeURIComponent(f.group)}&q=${encodeURIComponent(f.q)}`)
-    .then(r => { S.velShip = r; render(); }).catch(e => { S.velShip = { error: e.message }; render(); });
+  const f = S.velF || (S.velF = { group: "", q: "", days: 30 }), plat = S.velPlat || "velocity";
+  S.velShip = { loading: true, platform: plat };
+  api("GET", `/api/integrations/${plat}/shipments?days=${f.days}&group=${encodeURIComponent(f.group)}&q=${encodeURIComponent(f.q)}`)
+    .then(r => { if ((S.velPlat || "velocity") === plat) { S.velShip = r; render(); } }).catch(e => { S.velShip = { error: e.message, platform: plat }; render(); });
 }
-function velocityShipmentsCard(it) {
+function velocityShipmentsCard(it, p) {
   if (!it) return "";
+  if (S.velPlat !== p.id) { S.velPlat = p.id; S.velShip = null; S.velTrack = null; S.velF = null; }
   if (!S.velShip) velLoad();
+  const js = p.id === "justshyp";
   const d = S.velShip || { loading: true }, f = S.velF || {};
   const dt = v => v ? new Date(v).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "–";
   const day = v => v ? new Date(v).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "–";
@@ -119,20 +123,21 @@ function velocityShipmentsCard(it) {
   let body;
   if (d.loading) body = `<p class="note">Loading…</p>`;
   else if (d.error) body = `<p class="note">${esc(d.error)}</p>`;
+  else if (!d.total && !f.q && !f.group && js) body = `<div class="lcd"><b>No shipments yet.</b> Press <b>Sync now</b> above to pull your JustShyp shipments. They also sync every few hours.</div>`;
   else if (!d.total && !f.q && !f.group) body = `<div class="lcd"><b>No shipment updates yet.</b> In the Velocity dashboard go to Settings › Webhooks, add the webhook address shown above, choose the <b>API Key</b> authentication method and paste this connection's signing secret as the key. Updates appear here as soon as a shipment's status changes.</div>`;
-  else body = (d.unverified ? `<div class="lcd" style="margin-bottom:10px">${num(d.unverified)} update${d.unverified > 1 ? "s" : ""} in the last 7 days came without the API key. In Velocity's webhook settings choose <b>API Key</b> and paste the signing secret, so Pulse Navigator can tell the updates really come from Velocity.</div>` : "")
+  else body = (d.unverified && !js ? `<div class="lcd" style="margin-bottom:10px">${num(d.unverified)} update${d.unverified > 1 ? "s" : ""} in the last 7 days came without the API key. In Velocity's webhook settings choose <b>API Key</b> and paste the signing secret, so Pulse Navigator can tell the updates really come from Velocity.</div>` : "")
     + (d.shipments.length ? `<div class="tw" style="max-height:560px"><table><thead><tr><th class="l">AWB</th><th class="l">Order</th><th class="l">Status</th><th class="l">Courier</th><th class="l">Type</th><th class="l">Expected</th><th class="l">Last update</th><th></th></tr></thead><tbody>${d.shipments.map((r, i) =>
       `<tr><td class="l"><b>${esc(r.awb)}</b></td><td class="l">${esc(r.order_display_id || r.order_ref || "–")}</td><td class="l"><span class="pill ${tone[r.late ? "late" : r.group] || ""}">${label(r)}</span>${r.late ? `<br><small style="color:var(--bad)">Past expected date</small>` : ""}</td>
        <td class="l">${esc(r.carrier || "–")}</td><td class="l">${esc(r.shipment_type || "forward")}</td><td class="l">${r.delivered_at ? "Delivered " + day(r.delivered_at) : day(r.edd)}</td><td class="l">${dt(r.last_event_at)}</td>
        <td style="white-space:nowrap"><button type="button" class="btn sm ghost" data-act="velhist" data-i="${i}">History</button>${r.tracking_url && /^https:\/\//.test(r.tracking_url) ? ` <a class="btn sm ghost" href="${esc(r.tracking_url)}" target="_blank" rel="noopener noreferrer">Track</a>` : ""}</td></tr>`).join("")}</tbody></table></div>${d.shipments.length >= 500 ? `<p class="note">Showing the 500 most recent. Search or filter to narrow down.</p>` : ""}` : `<p class="note">No shipments match.</p>`);
-  return `<div style="margin-top:16px">${card("Live shipments", chips + filters + body, { sub: `Updated the moment Velocity sends a status change.${d.lastEventAt ? ` Last update ${dt(d.lastEventAt)}.` : ""}`, right: `<button type="button" class="btn sm ghost" data-act="velrefresh">Refresh</button>` })}</div>`;
+  return `<div style="margin-top:16px">${card("Live shipments", chips + filters + body, { sub: `${js ? "Pulled from JustShyp every few hours and when you press Sync now." : "Updated the moment Velocity sends a status change."}${d.lastEventAt ? ` Last update ${dt(d.lastEventAt)}.` : ""}`, right: `<button type="button" class="btn sm ghost" data-act="velrefresh">Refresh</button>` })}</div>`;
 }
-function velocityTrackCard(it) {
+function velocityTrackCard(it, p) {
   if (!it) return "";
   const t = S.velTrack || {}, rows = t.results || [];
   const tbl = !rows.length ? "" : `<div class="tw" style="margin-top:12px"><table><thead><tr><th class="l">AWB</th><th class="l">Status</th><th class="l">Courier</th><th class="l">Last location</th><th class="l">Updated</th><th></th></tr></thead><tbody>${rows.map((r, i) =>
     `<tr><td class="l"><b>${esc(r.awb)}</b></td><td class="l">${r.found ? esc(r.status || "–") : `<span class="note">Not found</span>`}</td><td class="l">${esc(r.courier || "–")}</td><td class="l">${esc(r.location || "–")}</td><td class="l">${esc(r.updatedAt || "–")}</td><td>${r.raw ? `<button type="button" class="btn sm ghost" data-act="veldetail" data-i="${i}">Details</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
-  return `<div style="margin-top:16px">${card("Track shipments", `<form id="velTrackForm" class="form"><label class="f" style="flex:1">AWB numbers<input class="inp" id="velAwbs" placeholder="Up to 50, separated by commas or spaces" value="${esc(t.q || "")}"></label><button class="btn pri" type="submit">Track</button></form>${tbl}`, { sub: "Live status from Velocity for shipments booked through your Velocity account." })}</div>`;
+  return `<div style="margin-top:16px">${card("Track shipments", `<form id="velTrackForm" class="form"><label class="f" style="flex:1">AWB numbers<input class="inp" id="velAwbs" placeholder="Up to 50, separated by commas or spaces" value="${esc(t.q || "")}"></label><button class="btn pri" type="submit">Track</button></form>${tbl}`, { sub: `Live status from ${esc(p.name)} for shipments booked through your ${esc(p.name)} account.` })}</div>`;
 }
 
 function eventsTable(events, showPlatform) {
@@ -154,5 +159,13 @@ VIEWS["connections-events"] = () => {
   return head("Webhook events", "The latest 50 events sent to Pulse Navigator by your connected platforms.", `<button type="button" class="btn" data-act="intrefresh">Refresh</button>`)
     + card("Events", S.intAllEvents.loading ? `<p class="note">Loading…</p>` : eventsTable(S.intAllEvents.events, true));
 };
+
+function justshypSyncCard(it) {
+  if (!it) return "";
+  const when = it.lastSyncAt ? new Date(it.lastSyncAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null;
+  return `<div style="margin-top:16px">${card("Shipment sync", `<p class="note" style="margin-top:0">${when ? `Last sync ${esc(when)}${it.syncMessage ? `: ${esc(it.syncMessage)}` : ""}` : "Not synced yet. The first sync starts a minute or so after connecting."}</p>
+    <p class="note">Pulls every shipment and the last 30 days of NDRs and RTOs from JustShyp every few hours. Shipments show under Orders with their AWB, courier and status.</p>`,
+    { right: canEdit() ? `<button type="button" class="btn sm pri" data-act="jssync">Sync now</button>` : "" })}</div>`;
+}
 
 function intReset() { S.ints = null; S.intEvents = {}; S.intAllEvents = null; S.velShip = null; S.velTrack = null; }

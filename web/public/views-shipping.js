@@ -1,5 +1,5 @@
 "use strict";
-/* Orders › Shipping partners: every shipment from Velocity, Shiprocket, Delhivery and uploaded charges reports,
+/* Orders › Shipping partners: every shipment from Velocity, JustShyp, Shiprocket, Delhivery and uploaded charges reports,
    and Metrics: how each courier company performs (delivery, RTO, NDR, speed, on-time and cost). */
 
 const SHP_GROUPS = [["all", "All"], ["pending_pickup", "Pickup pending"], ["in_transit", "In transit"], ["out_for_delivery", "Out for delivery"], ["delivered", "Delivered"], ["ndr", "NDR"], ["rto", "RTO"], ["returns", "Return pickups"], ["cancelled", "Cancelled"], ["late", "Past delivery date"]];
@@ -18,8 +18,8 @@ function shpFetch(key, url) {
   return st.data || null;
 }
 const shpNoData = title => head(title, "Shipments from your shipping partners.") + `<section class="card empty-state"><h3>No shipments yet</h3>
-  <p style="margin:0;color:var(--ink2);max-width:66ch">Connect Velocity, Shiprocket or Delhivery under Connections and add the webhook address in the partner's dashboard: every status change then shows here with the courier, location and AWB. For freight and RTO charges, upload the shipping charges report from your partner's billing section.</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><a class="btn pri" href="#connections-velocity">Connect Velocity</a><a class="btn" href="#connections-shiprocket">Connect Shiprocket</a><a class="btn" href="#account-data">Upload shipping charges</a></div></section>`;
+  <p style="margin:0;color:var(--ink2);max-width:66ch">Connect Velocity, JustShyp, Shiprocket or Delhivery under Connections (JustShyp syncs on its own; for the others add the webhook address in the partner's dashboard): every status change then shows here with the courier, location and AWB. For freight and RTO charges, upload the shipping charges report from your partner's billing section.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><a class="btn pri" href="#connections-velocity">Connect Velocity</a><a class="btn" href="#connections-justshyp">Connect JustShyp</a><a class="btn" href="#connections-shiprocket">Connect Shiprocket</a><a class="btn" href="#account-data">Upload shipping charges</a></div></section>`;
 
 VIEWS["orders-shipments"] = () => {
   const f = S.shpF || (S.shpF = { days: 30, group: "all", source: "all", courier: "", q: "", page: 1 });

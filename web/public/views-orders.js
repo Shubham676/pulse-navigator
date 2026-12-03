@@ -1,13 +1,13 @@
 "use strict";
 /* Orders section: Amazon and Shopify orders in one list, filtered and paged on the server, with each order's shipment
-   from the shipping partners (Velocity, Shiprocket, Delhivery or an uploaded charges report): AWB, courier, status, location and charges. */
+   from the shipping partners (Velocity, JustShyp, Shiprocket, Delhivery or an uploaded charges report): AWB, courier, status, location and charges. */
 
 const ORD_PERIODS = [["all", "All time"], ["today", "Today"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["month", "This month"], ["lastmonth", "Last month"], ["custom", "Custom dates"]];
 const ORD_STATUS = { open: ["Open", "info"], shipped: ["Shipped", "ok"], cancelled: ["Cancelled", "mut"], returned: ["Returned or refunded", "bad"] };
 const SHIP_STATUS = { pending_pickup: ["Pickup pending", "mut"], in_transit: ["In transit", "info"], out_for_delivery: ["Out for delivery", "info"], delivered: ["Delivered", "ok"],
   ndr: ["NDR", "bad"], rto: ["RTO", "bad"], returns: ["Return pickup", "warn"], cancelled: ["Cancelled", "mut"] };
 const ORD_SHIP = [["all", "All shipments"], ["none", "No AWB yet"], ["pending_pickup", "Pickup pending"], ["in_transit", "In transit"], ["out_for_delivery", "Out for delivery"], ["delivered", "Delivered"], ["ndr", "NDR"], ["rto", "RTO"], ["late", "Past delivery date"]];
-const SHIP_SRC = { velocity: "Velocity", shiprocket: "Shiprocket", delhivery: "Delhivery", upload: "Uploaded report" };
+const SHIP_SRC = { velocity: "Velocity", shiprocket: "Shiprocket", delhivery: "Delhivery", justshyp: "JustShyp", upload: "Uploaded report" };
 const shipPill = (g, late, status = true) => !status ? `<span class="pill mut" title="Only charges are known for this AWB; tracking updates arrive from the partner's webhook">No tracking yet</span>` : g ? `<span class="pill ${SHIP_STATUS[g]?.[1] || "mut"}">${SHIP_STATUS[g]?.[0] || esc(g)}</span>${late ? ` <span class="pill warn" title="Past the expected delivery date">Late</span>` : ""}` : "";
 const words = s => String(s || "").replace(/_/g, " ");
 const ordDT = d => new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -90,7 +90,7 @@ VIEWS["orders"] = () => {
       <button type="button" class="btn sm" data-act="ordpage" data-p="${D.page + 1}"${D.page >= pages ? " disabled" : ""}>Older →</button></div>` : "";
   return head("All orders", "Every order from Amazon and Shopify in one list, newest first, with its shipment from your shipping partners. Click View for items, tracking and charges.",
       `<a class="btn" href="api/orders?${esc(ordQuery(f, { format: "csv" }))}" download>Download CSV</a>`)
-    + filters + kpis + (D.channels.shipments ? "" : `<div class="need" style="margin-top:12px"><span>Connect Velocity, Shiprocket or Delhivery, or upload a shipping charges report, to see AWB, courier, location and shipping charges on each order.</span><a href="#connections">Connect a shipping partner</a></div>`)
+    + filters + kpis + (D.channels.shipments ? "" : `<div class="need" style="margin-top:12px"><span>Connect Velocity, JustShyp, Shiprocket or Delhivery, or upload a shipping charges report, to see AWB, courier, location and shipping charges on each order.</span><a href="#connections">Connect a shipping partner</a></div>`)
     + card("Orders", table([{ l: "Placed", left: true }, { l: "Channel", left: true }, { l: "Order", left: true }, { l: "Items", left: true }, "Units", "Amount", { l: "Status", left: true }, { l: "AWB / courier", left: true }, { l: "Shipment", left: true }, "Shipping cost", { l: "Ship to", left: true }, ""],
         rows, { name: "orders", empty: "No orders match these filters." }) + pager, { sub: loading ? "Updating…" : "" });
 };
@@ -122,7 +122,7 @@ async function ordView(ch, id) {
 // Shipments of one order: tracking, location, timeline and charges from the shipping partner
 function shipBlock(list, fba) {
   if (!list || !list.length) return `<h4 style="margin:18px 0 6px">Shipping</h4><div class="lcd">${fba ? "Fulfilled by Amazon: Amazon ships this order, so there is no shipping partner AWB."
-    : `No shipment from a shipping partner yet. Shipments appear here once Velocity, Shiprocket or Delhivery sends a status update for this order number, or when you upload a shipping charges report. <a href="#connections">Connections</a>`}</div>`;
+    : `No shipment from a shipping partner yet. Shipments appear here once Velocity, JustShyp, Shiprocket or Delhivery sends a status update for this order number, or when you upload a shipping charges report. <a href="#connections">Connections</a>`}</div>`;
   const money = v => v == null ? "–" : inr(Number(v), 2), d = v => v ? ordDT(v) : "–";
   return list.map(x => {
     const rto = x.rto_cost == null ? "–" : money(x.rto_cost) + (x.rto_estimated ? ` <small class="note" style="display:inline" title="Your partner hasn't sent the RTO charge; most partners bill RTO at the forward freight rate">est.</small>` : "");
@@ -136,7 +136,7 @@ function shipBlock(list, fba) {
     const hist = (x.history || []).map(h => [{ v: h.at, h: esc(d(h.at)) }, words(h.status) || "–", words(h.sub_status && h.sub_status !== h.status ? h.sub_status : "") || "–", h.location || "–"]);
     return `<h4 style="margin:18px 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">Shipment <code>${esc(x.awb)}</code> ${shipPill(x.grp, x.late, x.status)}<span class="grow" style="flex:1"></span>
         ${x.tracking_url && /^https:\/\//.test(x.tracking_url) ? `<a class="btn sm ghost" href="${esc(x.tracking_url)}" target="_blank" rel="noopener noreferrer">Track</a>` : ""}
-        ${x.source === "velocity" && canEdit() ? `<button type="button" class="btn sm ghost" data-act="shiplocate" data-awb="${esc(x.awb)}">Refresh location</button>` : ""}</h4>
+        ${(x.source === "velocity" || x.source === "justshyp") && canEdit() ? `<button type="button" class="btn sm ghost" data-act="shiplocate" data-awb="${esc(x.awb)}">Refresh location</button>` : ""}</h4>
       <div class="lcd" style="margin-bottom:10px"><div class="metric"><span>Where it is now</span><b>${x.location ? "📍 " + esc(x.location) : "Location not sent yet"}${x.location_at ? `<small>as of ${esc(d(x.location_at))}</small>` : ""}</b></div>
         <div class="metric"><span>Latest status</span><b>${esc(words(x.status) || "–")}${x.sub_status && x.sub_status !== x.status ? `<small>${esc(words(x.sub_status))}</small>` : ""}<small>updated ${esc(d(x.last_event_at))}</small></b></div></div>
       <div class="grid g2"><div class="lcd">${facts.map(([k, v]) => `<div class="metric"><span>${k}</span><b>${esc(v)}</b></div>`).join("")}</div>

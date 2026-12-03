@@ -6,7 +6,12 @@ import { config } from "../config.js";
 const HANDLERS = {
   sp_sync: async (job, log) => (await import("../amazon/spapi.js")).syncSpApi(job.org_id, log),
   ads_sync: async (job, log) => (await import("../amazon/ads.js")).syncAds(job.org_id, log),
-  shopify_sync: async (job, log) => (await import("../shopify/client.js")).syncShopify(job.org_id, log)
+  shopify_sync: async (job, log) => (await import("../shopify/client.js")).syncShopify(job.org_id, log),
+  justshyp_sync: async job => {
+    const r = await (await import("../integrations/justshyp-sync.js")).runJustShypSync(job.org_id);
+    if (!r.ok) throw new Error(r.message);
+    return [r.message];
+  }
 };
 // connection kind -> its sync job, and back
 export const SYNC_JOB = { sp_api: "sp_sync", ads_api: "ads_sync", shopify: "shopify_sync" };
@@ -46,6 +51,9 @@ async function runOne(log) {
 async function schedule() {
   const due = await many(`select org_id, kind from connections where status <> 'disabled' and (last_sync_at is null or last_sync_at < now() - ($1 || ' hours')::interval)`, [String(config.syncEveryHours)]);
   for (const c of due) if (SYNC_JOB[c.kind]) await enqueue(c.org_id, SYNC_JOB[c.kind]);
+  // Shipping partners Pulse pulls from (JustShyp)
+  const pulls = await many(`select org_id from integrations where platform='justshyp' and status='connected' and (last_sync_at is null or last_sync_at < now() - ($1 || ' hours')::interval)`, [String(config.syncEveryHours)]);
+  for (const c of pulls) await enqueue(c.org_id, "justshyp_sync");
   // a job left 'running' by a crashed process is released after an hour
   await q("update jobs set state='queued', updated_at=now() where state='running' and updated_at < now() - interval '1 hour'");
 }

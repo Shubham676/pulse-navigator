@@ -12,7 +12,7 @@ One Node.js service serves the web app, the API and a background worker. Data li
 | Accounts | Sign-up, sign-in, several brands per account, team invites with owner, admin, member and viewer roles |
 | Data in | Upload of 20 Amazon report types (auto-detected from their columns), plus live sync through the Selling Partner API, the Amazon Ads API and the Shopify GraphQL Admin API (read only) |
 | Analytics | Overview with account health, 8 sales pages, 4 inventory pages, 4 business pages including profit and loss |
-| Orders | Every Amazon and Shopify order in one list with its shipment: AWB, courier, live status and location, shipping charges and RTO charges, from Velocity, Shiprocket or Delhivery webhooks and uploaded shipping charges reports. **Shipping partners › Shipments** lists every shipment; **Shipping partners › Metrics** compares couriers on delivery, RTO, NDR, speed, on-time and cost |
+| Orders | Every Amazon and Shopify order in one list with its shipment: AWB, courier, live status and location, shipping charges and RTO charges, from Velocity, JustShyp, Shiprocket or Delhivery webhooks and uploaded shipping charges reports. **Shipping partners › Shipments** lists every shipment; **Shipping partners › Metrics** compares couriers on delivery, RTO, NDR, speed, on-time and cost |
 | Ads | Overview with rule-based insights, campaign manager (pause, enable, budget, pushed to Amazon when Ads is connected), 7 report tabs, trackers, dayparting (runs automatically on synced campaigns), bid analysis, keyword next steps |
 | AI | Copilot answers with Claude when `ANTHROPIC_API_KEY` is set, or DeepSeek when `DEEPSEEK_API_KEY` is set (`AI_PROVIDER` picks one if both are set), otherwise with rules. Listing optimizer, listing creator and keyword agents use the same model |
 | Wallet | Razorpay top-ups with 18% GST, credited once through either the browser callback or the webhook, GST invoice page, automatic refund when an agent fails |
@@ -32,7 +32,7 @@ The **Connections** menu lists 32 platforms (Indian marketplaces, quick commerce
 
 - Catalog: `server/src/integrations/catalog.js`; tests per platform: `server/src/integrations/testers.js`; routes: `server/src/routes/integrations.js`.
 - Webhook checks: WooCommerce `X-WC-Webhook-Signature`; everything else `X-Pulse-Signature: sha256=<hex HMAC-SHA256 of the body>` with the connection's signing secret. Unsigned events are stored as unverified. The last 500 events per connection are kept.
-- Shipping partners: Velocity, Shiprocket and Delhivery webhooks update one row per AWB in `shipments` (`server/src/integrations/shipments.js`), linked to orders by order number. Charges come from the webhook when the partner sends them, or from the **Shipping charges by AWB** report upload. Where no RTO charge is known, the forward freight is used and marked as an estimate.
+- Shipping partners: Velocity, Shiprocket and Delhivery webhooks, and scheduled JustShyp API pulls (`server/src/integrations/justshyp.js`), update one row per AWB in `shipments` (`server/src/integrations/shipments.js`), linked to orders by order number. Charges come from the webhook when the partner sends them, or from the **Shipping charges by AWB** report upload. Where no RTO charge is known, the forward freight is used and marked as an estimate.
 - Logos: add official files as `web/public/logos/<platform-id>.svg` (see the README there).
 
 ## Connect a Shopify store

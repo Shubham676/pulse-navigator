@@ -106,7 +106,7 @@ document.addEventListener("click", async e => {
     case "rmmember": confirmModal("Remove from brand?", `<p style="margin:0">They lose access to ${esc(S.D.org.name)} straight away.</p>`, "Remove", async btn => { if (await act(() => api("DELETE", `/api/team/${d.id}`), btn, "Removed")) { closeModal(); S.team = null; render(); } }); break;
     case "ordpage": S.ordF.page = Math.max(1, Number(d.p)); render(); $("work")?.scrollTo?.({ top: 0 }); break;
     case "ordview": ordView(d.ch, d.id); break;
-    case "shiplocate": { const r = await act(() => api("POST", `/api/shipments/${encodeURIComponent(d.awb)}/locate`), b); if (r) { toast(r.location ? `${r.awb}: ${r.location}` : `${r.awb}: Velocity sent no location`); S.ordD = null; S.shpD = null; const m = document.querySelector("#modal [data-act=shiplocate]"); if (m && S.lastOrd) ordView(S.lastOrd.ch, S.lastOrd.id); } break; }
+    case "shiplocate": { const r = await act(() => api("POST", `/api/shipments/${encodeURIComponent(d.awb)}/locate`), b); if (r) { toast(r.location ? `${r.awb}: ${r.location}` : `${r.awb}: the partner sent no location`); S.ordD = null; S.shpD = null; const m = document.querySelector("#modal [data-act=shiplocate]"); if (m && S.lastOrd) ordView(S.lastOrd.ch, S.lastOrd.id); } break; }
     case "shpgroup": S.shpF.group = d.g; S.shpF.page = 1; render(); break;
     case "shppage": S.shpF.page = Math.max(1, Number(d.p)); render(); $("work")?.scrollTo?.({ top: 0 }); break;
     case "metdays": S.metF.days = Number(d.v); render(); break;
@@ -118,6 +118,11 @@ document.addEventListener("click", async e => {
     case "introtate": confirmModal("Get a new webhook address?", "The current address and signing secret stop working immediately. Update them wherever you set them up.", "Get new address", async yb => { const r = await act(() => api("POST", `/api/integrations/${d.id}/rotate`), yb, "New address ready"); if (r) { closeModal(); intReset(); render(); } }); break;
     case "velgroup": S.velF = { ...(S.velF || { days: 30, q: "" }), group: d.g || "" }; velLoad(); render(); break;
     case "velrefresh": velLoad(); render(); break;
+    case "jssync": {
+      const r = await act(() => api("POST", "/api/integrations/justshyp/sync"), b);
+      if (r) { const it = (S.ints?.integrations || []).find(x => x.platform === "justshyp"); if (it) { it.lastSyncAt = r.lastSyncAt; it.syncMessage = r.message; } toast(r.message); S.velShip = null; render(); }
+      break;
+    }
     case "velhist": { const r = S.velShip?.shipments?.[Number(d.i)]; if (r) modal(`<button type="button" class="btn sm ghost x" data-act="close" aria-label="Close">✕</button><h3 id="mTitle">AWB ${esc(r.awb)}</h3><p class="note" style="margin-top:0">${esc(r.carrier || "")}${r.order_display_id ? " · Order " + esc(r.order_display_id) : ""}</p><div class="tw"><table><thead><tr><th class="l">When</th><th class="l">Status</th><th class="l">Detail</th></tr></thead><tbody>${(r.history || []).map(h => `<tr><td class="l">${esc(new Date(h.at).toLocaleString("en-IN"))}</td><td class="l">${esc(String(h.status || "").replace(/_/g, " "))}</td><td class="l">${esc(String(h.sub_status || "").replace(/_/g, " "))}</td></tr>`).join("")}</tbody></table></div>`); break; }
     case "veldetail": { const r = S.velTrack?.results?.[Number(d.i)]; if (r) modal(`<h3 style="margin-top:0">AWB ${esc(r.awb)}</h3><pre style="white-space:pre-wrap;font-size:12px;max-height:60vh;overflow:auto">${esc(JSON.stringify(r.raw, null, 2))}</pre><div style="text-align:right"><button class="btn" data-act="close">Close</button></div>`); break; }
     case "costjump": $("costs")?.scrollIntoView({ behavior: "smooth" }); break;
@@ -186,7 +191,7 @@ document.addEventListener("submit", async e => {
   if (id === "velShipForm") { S.velF = { ...(S.velF || { group: "" }), q: v("velQ"), days: Number($("velDays").value) || 30 }; velLoad(); render(); return; }
   if (id === "velTrackForm") {
     const q = v("velAwbs"); if (!q) { toast("Enter one or more AWB numbers."); return; }
-    const r = await act(() => api("POST", "/api/integrations/velocity/track", { awbs: q }), btn);
+    const r = await act(() => api("POST", `/api/integrations/${S.velPlat || "velocity"}/track`, { awbs: q }), btn);
     if (r) { S.velTrack = { q, results: r.results }; render(); } return;
   }
   if (id === "costForm") {
