@@ -109,14 +109,29 @@ async function ordView(ch, id) {
       + (r.returns.length ? `<h4 style="margin:16px 0 6px">Returns</h4>` + table([{ l: "SKU", left: true }, "Returned on", "Qty", "Refund", { l: "Reason", left: true }],
         r.returns.map(x => [x.sku, fmtD(x.returned_at), N(x.quantity), N(x.refund_amount, v => inr(v, 2)), x.reason || "–"]), { name: "returns-" + r.orderNo }) : "")
       + (r.shipTo && (r.shipTo.city || r.shipTo.state) ? `<div class="lcd" style="margin-top:12px"><div class="metric"><span>Ship to</span><b>${esc([r.shipTo.city, r.shipTo.state, r.shipTo.postal].filter(Boolean).join(", "))}</b></div></div>` : "")
+      + (r.shipments?.length ? `<div class="lcd" style="margin-top:12px">${[["Shipping charged (Amazon)", inr(L.reduce((a, l) => a + Number(l.shipping || 0), 0), 2)], ...shipCostRows(r.shipments, L.reduce((a, l) => a + Number(l.shipping || 0), 0))].map(([k, v]) => `<div class="metric"><span>${k}</span><b>${v}</b></div>`).join("")}</div>` : "")
       + shipBlock(r.shipments, L[0]?.fulfillment === "Amazon"));
   }
   const o = r.order, money = v => inr(Number(v || 0), 2);
   modal(`<div class="ordmodal"></div>${close}<h3 id="mTitle">Shopify order ${esc(r.orderNo)}</h3><p class="note" style="margin-top:0">${fmtDT(o.created_at)} · ${o.is_cod ? "Cash on delivery" : "Prepaid"}${o.payment ? " (" + esc(o.payment) + ")" : ""} · ${esc([o.financial_status, o.fulfillment_status].filter(Boolean).join(", ").toLowerCase().replace(/_/g, " "))}${o.cancelled_at ? " · cancelled " + fmtDT(o.cancelled_at) : ""}</p>`
     + table([{ l: "SKU", left: true }, { l: "Product", left: true }, "Qty", "Unit price", "Discount", "Line total"], r.lines.map(l => [l.sku || "–", l.title || "–", N(l.quantity), N(l.unit_price, v => inr(v, 2)), N(l.discount, v => inr(v, 2)), N(l.amount, v => inr(v, 2))]), { name: "order-" + r.orderNo })
-    + `<div class="grid g2" style="margin-top:12px"><div class="lcd">${[["Subtotal", o.subtotal], ["Discounts", o.discounts], ["Shipping", o.shipping], ["Tax", o.tax], ["Total", o.total], ["Refunded", o.refunded]].map(([k, v]) => `<div class="metric"><span>${k}</span><b>${money(v)}</b></div>`).join("")}</div>
+    + `<div class="grid g2" style="margin-top:12px"><div class="lcd">${[["Subtotal", money(o.subtotal)], ["Discounts", money(o.discounts)], ["Shipping charged (Shopify)", money(o.shipping)], ...shipCostRows(r.shipments, o.shipping),
+        ["Tax", money(o.tax)], ["Total", money(o.total)], ["Refunded", money(o.refunded)]].map(([k, v]) => `<div class="metric"><span>${k}</span><b>${v}</b></div>`).join("")}</div>
        <div class="lcd"><div class="metric"><span>Ship to</span><b>${esc([o.ship_city, o.ship_state, o.ship_postal].filter(Boolean).join(", ") || "–")}</b></div>${o.discount_codes ? `<div class="metric"><span>Discount codes</span><b>${esc(o.discount_codes)}</b></div>` : ""}</div></div>`
     + shipBlock(r.shipments, false));
+}
+
+// Order totals: what the shipping partner (JustShyp, Velocity…) charged for this order's shipments, next to what the customer paid
+function shipCostRows(list, charged) {
+  const money = v => inr(Number(v || 0), 2);
+  const partners = [...new Set((list || []).map(x => SHIP_SRC[x.source] || x.source).filter(n => n !== "Uploaded report"))];
+  const label = `Shipping cost (${partners.length ? partners.map(esc).join(", ") : "shipping partner"})`;
+  if (!list || !list.length) return [[label, `<small class="note" style="display:inline">No shipment yet</small>`]];
+  const known = list.filter(x => x.ship_cost != null);
+  if (!known.length) return [[label, `<small class="note" style="display:inline" title="Upload the JustShyp Passbook CSV or your partner's charges report (Account › Upload reports)">Not billed yet</small>`]];
+  const cost = known.reduce((a, x) => a + Number(x.ship_cost), 0), net = Number(charged || 0) - cost;
+  const est = known.some(x => x.rto_estimated) ? ` <small class="note" style="display:inline">est.</small>` : "";
+  return [[label, `− ${money(cost)}${est}`], ["Shipping profit / loss", `<span style="color:var(--${net < 0 ? "bad" : "ok"})">${net < 0 ? "−" : "+"} ${money(Math.abs(net))}</span>`]];
 }
 
 // Shipments of one order: tracking, location, timeline and charges from the shipping partner
@@ -140,7 +155,7 @@ function shipBlock(list, fba) {
       <div class="lcd" style="margin-bottom:10px"><div class="metric"><span>Where it is now</span><b>${x.location ? "📍 " + esc(x.location) : "Location not sent yet"}${x.location_at ? `<small>as of ${esc(d(x.location_at))}</small>` : ""}</b></div>
         <div class="metric"><span>Latest status</span><b>${esc(words(x.status) || "–")}${x.sub_status && x.sub_status !== x.status ? `<small>${esc(words(x.sub_status))}</small>` : ""}<small>updated ${esc(d(x.last_event_at))}</small></b></div></div>
       <div class="grid g2"><div class="lcd">${facts.map(([k, v]) => `<div class="metric"><span>${k}</span><b>${esc(v)}</b></div>`).join("")}</div>
-        <div class="lcd">${charges.map(([k, v]) => `<div class="metric"><span>${k}</span><b>${v}</b></div>`).join("")}${x.charges_source ? `<p class="note" style="margin:6px 0 0">Charges from ${x.charges_source === "upload" ? "your uploaded shipping charges report" : "the partner's webhook"}${x.charges_at ? ", " + esc(d(x.charges_at)) : ""}.</p>` : `<p class="note" style="margin:6px 0 0">No charges yet. Upload your partner's shipping charges report (Account › Upload reports).</p>`}</div></div>
+        <div class="lcd">${charges.map(([k, v]) => `<div class="metric"><span>${k}</span><b>${v}</b></div>`).join("")}${x.charges_source ? `<p class="note" style="margin:6px 0 0">Charges from ${x.charges_source === "upload" ? "your uploaded shipping charges report" : "the partner's webhook"}${x.charges_at ? ", " + esc(d(x.charges_at)) : ""}.</p>` : `<p class="note" style="margin:6px 0 0">No charges yet. Upload the JustShyp Passbook CSV or your partner's shipping charges report (Account › Upload reports).</p>`}</div></div>
       ${hist.length ? `<div style="margin-top:10px">${table([{ l: "When", left: true }, { l: "Status", left: true }, { l: "Detail", left: true }, { l: "Location", left: true }], hist, { name: "tracking-" + x.awb, max: 260 })}</div>` : ""}`;
   }).join("");
 }
