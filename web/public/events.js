@@ -111,6 +111,9 @@ document.addEventListener("click", async e => {
     case "inttest": { const r = await act(() => api("POST", `/api/integrations/${d.id}/test`), b); if (r) { toast(r.message); intReset(); render(); } break; }
     case "intdel": confirmModal("Disconnect?", "The saved credentials and webhook address are deleted. Events already received are deleted too.", "Disconnect", async yb => { const r = await act(() => api("DELETE", `/api/integrations/${d.id}`), yb, "Disconnected"); if (r) { closeModal(); intReset(); render(); } }); break;
     case "introtate": confirmModal("Get a new webhook address?", "The current address and signing secret stop working immediately. Update them wherever you set them up.", "Get new address", async yb => { const r = await act(() => api("POST", `/api/integrations/${d.id}/rotate`), yb, "New address ready"); if (r) { closeModal(); intReset(); render(); } }); break;
+    case "velgroup": S.velF = { ...(S.velF || { days: 30, q: "" }), group: d.g || "" }; velLoad(); render(); break;
+    case "velrefresh": velLoad(); render(); break;
+    case "velhist": { const r = S.velShip?.shipments?.[Number(d.i)]; if (r) modal(`<button type="button" class="btn sm ghost x" data-act="close" aria-label="Close">✕</button><h3 id="mTitle">AWB ${esc(r.awb)}</h3><p class="note" style="margin-top:0">${esc(r.carrier || "")}${r.order_display_id ? " · Order " + esc(r.order_display_id) : ""}</p><div class="tw"><table><thead><tr><th class="l">When</th><th class="l">Status</th><th class="l">Detail</th></tr></thead><tbody>${(r.history || []).map(h => `<tr><td class="l">${esc(new Date(h.at).toLocaleString("en-IN"))}</td><td class="l">${esc(String(h.status || "").replace(/_/g, " "))}</td><td class="l">${esc(String(h.sub_status || "").replace(/_/g, " "))}</td></tr>`).join("")}</tbody></table></div>`); break; }
     case "veldetail": { const r = S.velTrack?.results?.[Number(d.i)]; if (r) modal(`<h3 style="margin-top:0">AWB ${esc(r.awb)}</h3><pre style="white-space:pre-wrap;font-size:12px;max-height:60vh;overflow:auto">${esc(JSON.stringify(r.raw, null, 2))}</pre><div style="text-align:right"><button class="btn" data-act="close">Close</button></div>`); break; }
     case "costjump": $("costs")?.scrollIntoView({ behavior: "smooth" }); break;
     case "costadd": costRead().items.push({ sku: "", qty: 1 }); render(); break;
@@ -170,6 +173,7 @@ document.addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, id = f.id, v = x => ($(x) ? $(x).value.trim() : ""), btn = f.querySelector("button[type=submit]");
   if (id === "authForm") return submitAuth(f);
+  if (id === "velShipForm") { S.velF = { ...(S.velF || { group: "" }), q: v("velQ"), days: Number($("velDays").value) || 30 }; velLoad(); render(); return; }
   if (id === "velTrackForm") {
     const q = v("velAwbs"); if (!q) { toast("Enter one or more AWB numbers."); return; }
     const r = await act(() => api("POST", "/api/integrations/velocity/track", { awbs: q }), btn);

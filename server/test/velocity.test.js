@@ -52,3 +52,42 @@ test("Velocity: listed, wrong password rejected, right one connects, AWBs tracke
   assert.ok(authCalls <= 3, "token is reused");
   assert.equal((await u.req("POST", "/api/integrations/velocity/track", { awbs: "" })).statusCode, 400);
 });
+
+test("Velocity webhooks: API key verified, shipments built, duplicates and old events ignored", async () => {
+  const it = (await u.req("GET", "/api/integrations")).json().integrations.find(x => x.platform === "velocity");
+  const path = new URL(it.webhookUrl).pathname, key = it.signingSecret;
+  const send = (body, headers = {}) => t.app.inject({ method: "POST", url: path, headers: { "content-type": "application/json", ...headers }, payload: JSON.stringify(body) });
+  const ev = (id, at, status, extra = {}) => ({ event: "status_change", event_id: id, event_timestamp: at,
+    data: { shipment_id: "SH1", tracking_number: "AWB900", order_id: "ORD1", order_external_id: "1001", order_display_id: "#1001", status, sub_status: status, carrier_name: "Delhivery Standard",
+      estimated_delivery_date: "2026-12-01T00:00:00+05:30", shipment_type: "forward", tracking_url: "https://www.velocityshipping.in/track/AWB900", ...extra } });
+
+  assert.equal((await send(ev("e0", "2026-12-02T09:00:00+05:30", "in_transit"), { "x-api-key": "wrong" })).statusCode, 401);
+  assert.equal((await send(ev("e1", "2026-12-02T10:00:00+05:30", "in_transit"), { "x-api-key": key })).statusCode, 200);
+  assert.equal((await send(ev("e2", "2026-12-03T09:00:00+05:30", "out_for_delivery"), { authorization: "Bearer " + key })).statusCode, 200);
+  assert.equal((await send(ev("e2", "2026-12-03T09:00:00+05:30", "out_for_delivery"), { "x-api-key": key })).statusCode, 200);   // duplicate delivery
+  assert.equal((await send(ev("e0b", "2026-12-01T08:00:00+05:30", "pickup_scheduled"), { "x-api-key": key })).statusCode, 200);  // arrives late
+  await send({ event: "status_change", event_id: "n1", event_timestamp: "2026-12-03T11:00:00+05:30", data: { tracking_number: "AWB901", status: "ndr_raised", carrier_name: "Xpressbees", shipment_type: "forward" } }, { "x-api-key": key });
+  await send({ event: "status_change", event_id: "u1", event_timestamp: "2026-12-03T12:00:00+05:30", data: { tracking_number: "AWB902", status: "rto_initiated", shipment_type: "rto" } });   // no key: saved, flagged unverified
+
+  const d = (await u.req("GET", "/api/integrations/velocity/shipments")).json();
+  assert.equal(d.total, 3);
+  const a = d.shipments.find(x => x.awb === "AWB900");
+  assert.equal(a.status, "out_for_delivery", "older event does not overwrite the newer status");
+  assert.equal(a.history.length, 3, "duplicate event stored once");
+  assert.equal(a.history[0].status, "out_for_delivery");
+  assert.equal(a.order_display_id, "#1001");
+  assert.equal(a.late, true, "past the expected date and not delivered");
+  assert.equal(d.counts.out_for_delivery, 1);
+  assert.equal(d.counts.ndr, 1);
+  assert.equal(d.counts.rto, 1);
+  assert.equal(d.counts.late, 1);
+  assert.equal(d.unverified, 1);
+  const f = (await u.req("GET", "/api/integrations/velocity/shipments?group=ndr")).json();
+  assert.deepEqual(f.shipments.map(x => x.awb), ["AWB901"]);
+  assert.equal((await u.req("GET", "/api/integrations/velocity/shipments?q=1001")).json().shipments.length, 1);
+
+  await send(ev("e3", "2026-12-03T15:00:00+05:30", "delivered", { delivered_at: "2026-12-03T14:58:00+05:30" }), { "x-api-key": key });
+  const after = (await u.req("GET", "/api/integrations/velocity/shipments")).json();
+  assert.equal(after.counts.delivered, 1);
+  assert.equal(after.counts.late || 0, 0);
+});

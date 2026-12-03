@@ -114,6 +114,21 @@ export default async function integrationRoutes(app) {
     catch (e) { throw new HttpError(502, e.message); }
   });
 
+  // Velocity Shipping: live shipments built from webhooks
+  app.get("/api/integrations/velocity/shipments", { preHandler: requireAuth }, async req => {
+    requireOrg(req);
+    const { statusGroup } = await import("../integrations/velocity.js");
+    const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
+    const rows = await many(`select awb, shipment_id, order_id, order_ref, order_display_id, status, sub_status, carrier, shipment_type, edd, original_edd, delivered_at, tracking_url, first_event_at, last_event_at, history
+      from velocity_shipments where org_id=$1 and last_event_at >= now() - ($2 || ' days')::interval order by last_event_at desc limit 5000`, [req.org.id, String(days)]);
+    const counts = {};
+    for (const r of rows) { r.group = statusGroup(r.status, r.shipment_type); counts[r.group] = (counts[r.group] || 0) + 1; r.late = !r.delivered_at && r.edd && new Date(r.edd) < new Date() && !["delivered", "rto", "cancelled"].includes(r.group); }
+    const g = String(req.query.group || ""), qq = String(req.query.q || "").trim().toLowerCase();
+    const list = rows.filter(r => (!g || (g === "late" ? r.late : r.group === g)) && (!qq || [r.awb, r.order_ref, r.order_display_id, r.order_id, r.carrier].some(v => v && v.toLowerCase().includes(qq))));
+    const last = await one("select max(received_at) last, count(*) filter (where not verified)::int unverified from webhook_events where org_id=$1 and platform='velocity' and received_at >= now() - interval '7 days'", [req.org.id]);
+    return { days, total: rows.length, counts: { ...counts, late: rows.filter(r => r.late).length }, shipments: list.slice(0, 500), lastEventAt: last?.last || null, unverified: last?.unverified || 0 };
+  });
+
   app.post("/api/integrations/:platform/test", { preHandler: requireAuth }, async req => {
     canAdmin(req);
     const p = platformOr404(req.params.platform);
@@ -171,8 +186,11 @@ export default async function integrationRoutes(app) {
         topic = h["x-wc-webhook-topic"] || (raw.startsWith("webhook_id=") ? "ping" : null);
         if (secrets.webhook_secret && h["x-wc-webhook-signature"]) { if (!safeEqual(b64(secrets.webhook_secret), h["x-wc-webhook-signature"])) return reply.status(401).send({ error: "Bad signature." }); verified = true; }
       } else {
+        const signing = decrypt(row.signing_enc).secret;
         const sig = String(h["x-pulse-signature"] || "");
-        if (sig) { if (!safeEqual("sha256=" + hmacHex(decrypt(row.signing_enc).secret, raw), sig)) return reply.status(401).send({ error: "Bad signature." }); verified = true; }
+        const key = String(h["x-api-key"] || (/^Bearer\s+/i.test(h.authorization || "") ? h.authorization.replace(/^Bearer\s+/i, "") : ""));
+        if (sig) { if (!safeEqual("sha256=" + hmacHex(signing, raw), sig)) return reply.status(401).send({ error: "Bad signature." }); verified = true; }
+        else if (key) { if (!safeEqual(signing, key)) return reply.status(401).send({ error: "Bad API key." }); verified = true; }   // e.g. Velocity "API Key" or "Bearer Token" auth
         topic = h["x-event-type"] || h["x-topic"] || null;
       }
       let body = null;
@@ -181,6 +199,10 @@ export default async function integrationRoutes(app) {
       const ins = await one(`insert into webhook_events (org_id, integration_id, platform, topic, verified, body, body_text) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
         [row.org_id, row.id, row.platform, topic ? String(topic).slice(0, 200) : null, verified, body && typeof body === "object" ? body : null, body && typeof body === "object" ? null : raw.slice(0, MAX_EVENT_TEXT)]);
       await q(`delete from webhook_events where integration_id=$1 and id < (select id from webhook_events where integration_id=$1 order by id desc offset ${KEEP_EVENTS} limit 1)`, [row.id]);
+      if (row.platform === "velocity" && body && typeof body === "object") {
+        const { applyVelocityEvent } = await import("../integrations/velocity.js");
+        try { await applyVelocityEvent({ q }, row.org_id, body); } catch (e) { req.log.warn({ err: e.message }, "velocity webhook not applied"); }
+      }
       return { ok: true, id: Number(ins.id) };
     });
   });

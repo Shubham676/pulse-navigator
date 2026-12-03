@@ -2,6 +2,14 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.10.0 (3 Dec 2026)
+
+- Velocity Shipping: **Live shipments**. Velocity's webhooks (Settings › Webhooks in the Velocity dashboard) now update each shipment the moment its status changes: AWB, order number, status, courier, type (forward, return, RTO), expected and delivered dates, tracking link and a history of every status.
+- Counts and filters for pickup pending, in transit, out for delivery, delivered, NDR, RTO, returns, cancelled and past expected delivery date; search by AWB, order number or courier; last 7, 30, 90 days or a year.
+- Repeated deliveries of the same event are stored once, and an older event arriving late doesn't overwrite a newer status.
+- Webhook addresses accept the signing secret as an **X-API-Key** header or **Authorization: Bearer** token (Velocity's "API Key" and "Bearer Token" options), so these events are marked verified. A wrong key is refused.
+- New table `velocity_shipments` (migration 008) and API: GET /api/integrations/velocity/shipments.
+
 ## 1.9.0 (3 Dec 2026)
 
 - Connections: new **Velocity Shipping** connection (dashboard.velocity.in), under Shipping and order management. Connect with the Velocity API username and password, or an API key from the Velocity dashboard; "Save and test" signs in to Velocity to check them.

@@ -84,7 +84,7 @@ function connectionPage(id) {
   const how = {
     shopify: `In Shopify admin go to <b>Settings → Notifications → Webhooks</b>, click <b>Create webhook</b>, choose an event (for example Order creation), format <b>JSON</b>, and paste the address above. Paste the key Shopify signs webhooks with into <b>API secret key</b> above so Pulse Navigator can verify each event.`,
     woocommerce: `In WordPress go to <b>WooCommerce → Settings → Advanced → Webhooks → Add webhook</b>. Set the delivery URL to the address above and use the same <b>Secret</b> as the webhook secret saved above.`,
-    generic: `Send a <b>POST</b> with a JSON body to the address above. Put the event name in the <b>X-Event-Type</b> header or an <code>event</code> field. To prove it came from you, add the header <b>X-Pulse-Signature: sha256=&lt;HMAC-SHA256 of the body, hex, using the signing secret&gt;</b>. Unsigned events are kept but marked unverified.`
+    generic: `Send a <b>POST</b> with a JSON body to the address above. Put the event name in the <b>X-Event-Type</b> header or an <code>event</code> field. To prove it came from you, add the header <b>X-Pulse-Signature: sha256=&lt;HMAC-SHA256 of the body, hex, using the signing secret&gt;</b>, or send the signing secret itself as <b>X-API-Key</b> (or <b>Authorization: Bearer</b>). Unsigned events are kept but marked unverified.`
   }[p.webhook];
   const ev = (S.intEvents || {})[p.id];
   const webhookCard = !p.webhook ? "" : card("Webhooks", !it ? `<p class="note" style="margin-top:0">${p.fields.length ? "Save the connection above" : "Turn this on"} to get a webhook address for ${esc(p.name)}.</p>` : `
@@ -96,7 +96,36 @@ function connectionPage(id) {
   return top
     + (p.note ? `<div class="lcd" style="margin-bottom:14px">${esc(p.note)}</div>` : "")
     + `<div class="grid g2">${card(p.id === "webhook_out" ? "Where to send events" : p.fields.length ? "API connection" : "Connection", form + statusLine + actions + (p.id === "webhook_out" ? secretRow : ""))}${webhookCard}</div>`
-    + (p.id === "velocity" ? velocityTrackCard(it) : "");
+    + (p.id === "velocity" ? velocityShipmentsCard(it) + velocityTrackCard(it) : "");
+}
+const VEL_GROUPS = [["", "All"], ["pending_pickup", "Pickup pending"], ["in_transit", "In transit"], ["out_for_delivery", "Out for delivery"], ["delivered", "Delivered"], ["ndr", "NDR"], ["rto", "RTO"], ["returns", "Returns"], ["cancelled", "Cancelled"], ["late", "Past delivery date"]];
+function velLoad() {
+  const f = S.velF || (S.velF = { group: "", q: "", days: 30 });
+  S.velShip = { loading: true };
+  api("GET", `/api/integrations/velocity/shipments?days=${f.days}&group=${encodeURIComponent(f.group)}&q=${encodeURIComponent(f.q)}`)
+    .then(r => { S.velShip = r; render(); }).catch(e => { S.velShip = { error: e.message }; render(); });
+}
+function velocityShipmentsCard(it) {
+  if (!it) return "";
+  if (!S.velShip) velLoad();
+  const d = S.velShip || { loading: true }, f = S.velF || {};
+  const dt = v => v ? new Date(v).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "–";
+  const day = v => v ? new Date(v).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "–";
+  const label = r => esc(String(r.status || "–").replace(/_/g, " ")) + (r.sub_status && r.sub_status !== r.status ? `<br><small class="note">${esc(String(r.sub_status).replace(/_/g, " "))}</small>` : "");
+  const tone = { delivered: "ok", ndr: "bad", rto: "bad", late: "warn", out_for_delivery: "info", in_transit: "info", cancelled: "", returns: "warn", pending_pickup: "" };
+  const chips = d.counts ? `<div class="chips" style="margin:0 0 12px">${VEL_GROUPS.map(([k, l]) => { const n = k ? d.counts[k] || 0 : d.total; return `<button type="button" class="chip" aria-pressed="${(f.group || "") === k}" data-act="velgroup" data-g="${k}">${l} <b>${num(n)}</b></button>`; }).join("")}</div>` : "";
+  const filters = `<form id="velShipForm" class="form" style="margin-bottom:10px"><label class="f" style="flex:1">Search<input class="inp" id="velQ" value="${esc(f.q || "")}" placeholder="AWB, order number or courier"></label>
+    <label class="f">Period<select class="inp" id="velDays">${[[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [365, "Last year"]].map(([v, l]) => `<option value="${v}"${Number(f.days) === v ? " selected" : ""}>${l}</option>`).join("")}</select></label><button class="btn" type="submit">Show</button></form>`;
+  let body;
+  if (d.loading) body = `<p class="note">Loading…</p>`;
+  else if (d.error) body = `<p class="note">${esc(d.error)}</p>`;
+  else if (!d.total && !f.q && !f.group) body = `<div class="lcd"><b>No shipment updates yet.</b> In the Velocity dashboard go to Settings › Webhooks, add the webhook address shown above, choose the <b>API Key</b> authentication method and paste this connection's signing secret as the key. Updates appear here as soon as a shipment's status changes.</div>`;
+  else body = (d.unverified ? `<div class="lcd" style="margin-bottom:10px">${num(d.unverified)} update${d.unverified > 1 ? "s" : ""} in the last 7 days came without the API key. In Velocity's webhook settings choose <b>API Key</b> and paste the signing secret, so Pulse Navigator can tell the updates really come from Velocity.</div>` : "")
+    + (d.shipments.length ? `<div class="tw" style="max-height:560px"><table><thead><tr><th class="l">AWB</th><th class="l">Order</th><th class="l">Status</th><th class="l">Courier</th><th class="l">Type</th><th class="l">Expected</th><th class="l">Last update</th><th></th></tr></thead><tbody>${d.shipments.map((r, i) =>
+      `<tr><td class="l"><b>${esc(r.awb)}</b></td><td class="l">${esc(r.order_display_id || r.order_ref || "–")}</td><td class="l"><span class="pill ${tone[r.late ? "late" : r.group] || ""}">${label(r)}</span>${r.late ? `<br><small style="color:var(--bad)">Past expected date</small>` : ""}</td>
+       <td class="l">${esc(r.carrier || "–")}</td><td class="l">${esc(r.shipment_type || "forward")}</td><td class="l">${r.delivered_at ? "Delivered " + day(r.delivered_at) : day(r.edd)}</td><td class="l">${dt(r.last_event_at)}</td>
+       <td style="white-space:nowrap"><button type="button" class="btn sm ghost" data-act="velhist" data-i="${i}">History</button>${r.tracking_url && /^https:\/\//.test(r.tracking_url) ? ` <a class="btn sm ghost" href="${esc(r.tracking_url)}" target="_blank" rel="noopener noreferrer">Track</a>` : ""}</td></tr>`).join("")}</tbody></table></div>${d.shipments.length >= 500 ? `<p class="note">Showing the 500 most recent. Search or filter to narrow down.</p>` : ""}` : `<p class="note">No shipments match.</p>`);
+  return `<div style="margin-top:16px">${card("Live shipments", chips + filters + body, { sub: `Updated the moment Velocity sends a status change.${d.lastEventAt ? ` Last update ${dt(d.lastEventAt)}.` : ""}`, right: `<button type="button" class="btn sm ghost" data-act="velrefresh">Refresh</button>` })}</div>`;
 }
 function velocityTrackCard(it) {
   if (!it) return "";
@@ -126,4 +155,4 @@ VIEWS["connections-events"] = () => {
     + card("Events", S.intAllEvents.loading ? `<p class="note">Loading…</p>` : eventsTable(S.intAllEvents.events, true));
 };
 
-function intReset() { S.ints = null; S.intEvents = {}; S.intAllEvents = null; }
+function intReset() { S.ints = null; S.intEvents = {}; S.intAllEvents = null; S.velShip = null; S.velTrack = null; }
