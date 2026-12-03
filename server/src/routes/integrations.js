@@ -10,6 +10,7 @@ import { encrypt, decrypt, randomToken, hmacHex, safeEqual } from "../lib/crypto
 import { requireAuth, requireOrg, canAdmin, canEdit, HttpError, audit } from "../lib/auth.js";
 import { PLATFORMS, CATEGORIES, byId } from "../integrations/catalog.js";
 import { TESTERS } from "../integrations/testers.js";
+import { SHIPPING_PLATFORMS, applyShipmentEvent, statusGroup } from "../integrations/shipments.js";
 
 const logosDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../web/public/logos");
 const MAX_EVENT_TEXT = 64 * 1024, KEEP_EVENTS = 500;
@@ -117,10 +118,9 @@ export default async function integrationRoutes(app) {
   // Velocity Shipping: live shipments built from webhooks
   app.get("/api/integrations/velocity/shipments", { preHandler: requireAuth }, async req => {
     requireOrg(req);
-    const { statusGroup } = await import("../integrations/velocity.js");
     const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
-    const rows = await many(`select awb, shipment_id, order_id, order_ref, order_display_id, status, sub_status, carrier, shipment_type, edd, original_edd, delivered_at, tracking_url, first_event_at, last_event_at, history
-      from velocity_shipments where org_id=$1 and last_event_at >= now() - ($2 || ' days')::interval order by last_event_at desc limit 5000`, [req.org.id, String(days)]);
+    const rows = await many(`select awb, shipment_id, order_id, order_ref, order_display_id, status, sub_status, carrier, shipment_type, edd, original_edd, delivered_at, tracking_url, first_event_at, last_event_at, history, location
+      from shipments where org_id=$1 and source='velocity' and last_event_at >= now() - ($2 || ' days')::interval order by last_event_at desc limit 5000`, [req.org.id, String(days)]);
     const counts = {};
     for (const r of rows) { r.group = statusGroup(r.status, r.shipment_type); counts[r.group] = (counts[r.group] || 0) + 1; r.late = !r.delivered_at && r.edd && new Date(r.edd) < new Date() && !["delivered", "rto", "cancelled"].includes(r.group); }
     const g = String(req.query.group || ""), qq = String(req.query.q || "").trim().toLowerCase();
@@ -199,9 +199,8 @@ export default async function integrationRoutes(app) {
       const ins = await one(`insert into webhook_events (org_id, integration_id, platform, topic, verified, body, body_text) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
         [row.org_id, row.id, row.platform, topic ? String(topic).slice(0, 200) : null, verified, body && typeof body === "object" ? body : null, body && typeof body === "object" ? null : raw.slice(0, MAX_EVENT_TEXT)]);
       await q(`delete from webhook_events where integration_id=$1 and id < (select id from webhook_events where integration_id=$1 order by id desc offset ${KEEP_EVENTS} limit 1)`, [row.id]);
-      if (row.platform === "velocity" && body && typeof body === "object") {
-        const { applyVelocityEvent } = await import("../integrations/velocity.js");
-        try { await applyVelocityEvent({ q }, row.org_id, body); } catch (e) { req.log.warn({ err: e.message }, "velocity webhook not applied"); }
+      if (SHIPPING_PLATFORMS.includes(row.platform) && body && typeof body === "object") {
+        try { await applyShipmentEvent({ q }, row.org_id, row.platform, body); } catch (e) { req.log.warn({ err: e.message, platform: row.platform }, "shipment webhook not applied"); }
       }
       return { ok: true, id: Number(ins.id) };
     });

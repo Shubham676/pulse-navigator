@@ -2,6 +2,18 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.11.0 (3 Dec 2026)
+
+- New **Orders** section in the icon bar. **All orders** moved here from Analytics (old links still work).
+- Each order now shows its shipment from your shipping partner: AWB, courier, status (pickup pending, in transit, out for delivery, delivered, NDR, RTO), where it is now and when that was reported, and the shipping cost with the RTO charge. New **Shipment** filter (No AWB yet, In transit, NDR, RTO, Past delivery date…); search also finds AWBs and couriers. Totals for shipping cost, RTO orders and RTO charges.
+- **View** on an order adds a Shipping section: partner, courier, payment mode, pickup, expected and delivered dates, NDR count, weight and zone; freight, COD, RTO, other and total charges; the full tracking timeline with locations; a Track link; and **Refresh location** for Velocity shipments (asks Velocity for the latest scan).
+- **Shipping partners › Shipments**: every shipment from all partners, with filters by partner, courier, status and period, and a link to its order.
+- **Shipping partners › Metrics**: courier performance by courier company (Delhivery, Xpressbees, Blue Dart, Ekart…) or by courier service. Shipments, delivered %, RTO %, NDR %, late shipments, average days from pickup to delivery, on-time %, average freight, RTO charges, shipping cost per delivered order and COD RTO %; a comparison of shipping partners; and callouts for the lowest and highest RTO and the fastest courier.
+- Shiprocket and Delhivery webhooks now update shipments too, not only Velocity. Webhooks also save location, charges, payment mode, weight and zone when the partner sends them.
+- New upload: **Shipping charges by AWB** (Velocity, Shiprocket or any courier's billing or shipments report with AWB, order number, courier, freight, COD and RTO charges). Charges in the report replace stored ones; tracking from webhooks is kept.
+- RTO charge: the partner's figure when known, otherwise the forward freight, marked "est.".
+- Table `velocity_shipments` renamed `shipments` with new columns, view `shipment_costs` (migration 009). New API: GET /api/shipping/shipments, GET /api/shipping/metrics, POST /api/shipments/:awb/locate; GET /api/orders gains `ship` filter and shipping fields, order details include `shipments`.
+
 ## 1.10.0 (3 Dec 2026)
 
 - Velocity Shipping: **Live shipments**. Velocity's webhooks (Settings › Webhooks in the Velocity dashboard) now update each shipment the moment its status changes: AWB, order number, status, courier, type (forward, return, RTO), expected and delivered dates, tracking link and a history of every status.

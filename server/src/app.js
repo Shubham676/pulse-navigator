@@ -20,6 +20,7 @@ import connectionRoutes from "./routes/connections.js";
 import shopifyRoutes from "./routes/shopify.js";
 import integrationRoutes from "./routes/integrations.js";
 import orderRoutes from "./routes/orders.js";
+import shippingRoutes from "./routes/shipping.js";
 import expenseRoutes from "./routes/expenses.js";
 import costRoutes from "./routes/costs.js";
 
@@ -80,6 +81,7 @@ export async function buildApp({ logger = true } = {}) {
   await app.register(shopifyRoutes);
   await app.register(integrationRoutes);
   await app.register(orderRoutes);
+  await app.register(shippingRoutes);
   await app.register(expenseRoutes);
   await app.register(costRoutes);
 

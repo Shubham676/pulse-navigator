@@ -39,7 +39,7 @@ test("all orders: both channels, newest first, statuses normalised", async () =>
   assert.equal(d.orders.find(o => o.order_no === "#1002").items, "Gift card", "falls back to the title when there is no SKU");
   assert.equal(d.summary.amount, 1097 + 399 + 1199 + 599, "cancelled and returned orders are left out of the amount");
   assert.deepEqual([d.summary.open, d.summary.shipped, d.summary.cancelled, d.summary.returned, d.summary.amazon, d.summary.shopify], [2, 2, 1, 2, 4, 3]);
-  assert.deepEqual(d.channels, { amazon: true, shopify: true });
+  assert.deepEqual(d.channels, { amazon: true, shopify: true, shipments: false });
 });
 
 test("filters: channel, status, dates (IST), search, paging", async () => {

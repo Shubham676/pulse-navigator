@@ -2,6 +2,7 @@
 // The same save functions are used for manual uploads and for files pulled through the Amazon APIs.
 import { bulkUpsert } from "../db.js";
 import { money, int, parseDate, istDay, yes, hash, pick, pickRe } from "./util.js";
+import { saveChargeRows, statusGroup } from "../integrations/shipments.js";
 
 const has = (h, ...cols) => cols.every(c => h.has(c));
 const any = (h, ...cols) => cols.some(c => h.has(c));
@@ -65,6 +66,11 @@ async function upsertCampaigns(c, orgId, rows, type, opts) {
   }
   return m.size;
 }
+
+const AWB_COLS = ["awb", "awbno", "awbnumber", "awbcode", "trackingnumber", "trackingid", "trackingno", "waybill", "waybillno", "waybillnumber"];
+const FREIGHT_COLS = ["freightcharges", "freightcharge", "forwardcharges", "forwardcharge", "forwardfreight", "shippingcharges", "shippingcharge", "freight", "freightamount", "appliedweightamount"];
+const RTO_COLS = ["rtocharges", "rtocharge", "rtofreight", "rtoamount", "rtofreightcharges"];
+const TOTAL_COLS = ["totalcharges", "totalcharge", "totalfreight", "billedamount", "totalamount"];
 
 export const REPORTS = [
   {
@@ -411,6 +417,32 @@ export const REPORTS = [
     }
   },
   {
+    id: "shipping_charges", label: "Shipping charges by AWB (Velocity, Shiprocket or any courier)", group: "Shipping",
+    how: "From your shipping partner's billing or shipments report (Velocity, Shiprocket, Delhivery and others): download the shipments or shipping-charges report with AWB, order number, courier, freight, COD and RTO charges, and upload it. Pulse Navigator adds the charges to each order.",
+    detect: h => any(h, ...AWB_COLS) && any(h, ...FREIGHT_COLS, ...RTO_COLS, ...TOTAL_COLS),
+    async save(c, orgId, rows) {
+      const out = new Map();
+      for (const r of rows) {
+        const awb = String(pick(r, ...AWB_COLS)).trim().replace(/^'/, "").slice(0, 60); if (!awb) continue;
+        const num = cols => { const v = pick(r, ...cols); return v === "" ? null : money(v); };
+        const status = String(pick(r, "status", "shipmentstatus", "currentstatus", "lateststatus")).trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || null;
+        const kind = String(pick(r, "shipmenttype", "type", "direction")).toLowerCase(), type = /rto/.test(kind) ? "rto" : /return|reverse/.test(kind) ? "return" : null;
+        const at = parseDate(pick(r, "shipmentdate", "pickupdate", "pickedupdate", "awbassigneddate", "shippeddate", "createdat", "orderdate", "date")), del = parseDate(pick(r, "delivereddate", "deliverydate", "deliveredon"));
+        const rto = num(RTO_COLS);
+        out.set(awb, { awb, orderRef: String(pick(r, "orderid", "orderno", "ordernumber", "channelorderid", "orderreference", "referenceno", "orderexternalid", "clientorderid", "customerorderid")).trim() || null,
+          carrier: String(pick(r, "couriername", "courier", "carrier", "carriername", "courierpartner", "logisticspartner")).trim() || null, status, type,
+          at: at ? at.toISOString() : null, deliveredAt: del && statusGroup(status, type) === "delivered" ? del.toISOString() : null,
+          freight: num(FREIGHT_COLS), cod: num(["codcharges", "codcharge", "codfee", "codfees"]), rto,
+          other: num(["othercharges", "extracharges", "excessweightcharges", "weightdiscrepancycharges", "weightdiscrepancy", "adjustment"]), total: num(TOTAL_COLS),
+          weight: num(["deadweight", "weight", "actualweight", "weightkg", "packageweight"]), charged: num(["chargedweight", "appliedweight", "billedweight", "chargeableweight"]),
+          zone: String(pick(r, "zone", "billingzone")).trim() || null, pay: String(pick(r, "paymentmode", "paymentmethod", "paymenttype")).trim() || null, codAmount: num(["codamount", "collectableamount", "codvalue"]),
+          isRto: statusGroup(status, type) === "rto" || rto > 0 });
+      }
+      const list = [...out.values()];
+      return { saved: await saveChargeRows(c, orgId, list), ...span(list.filter(x => x.at).map(x => istDay(new Date(x.at)))) };
+    }
+  },
+  {
     id: "product_costs", label: "Product costs and details (Pulse Navigator template)", group: "Your data",
     how: "Download the Pulse Navigator template, fill in cost per unit for each SKU (and category, rating, reviews or stock if you like), and upload it.",
     detect: h => any(h, "sku", "sellersku") && any(h, "cogs", "costperunit", "unitcost", "landedcost", "cost"),
@@ -435,7 +467,8 @@ export const REPORTS = [
 export const KNOWN_HEADERS = new Set(["amazonorderid", "sku", "purchasedate", "itemprice", "quantity", "afnfulfillablequantity", "sellersku", "itemname", "asin1", "returndate", "orderid", "returnrequestdate",
   "merchantsku", "issuedescription", "childasin", "sessionstotal", "sessions", "date", "orderedproductsales", "campaignname", "impressions", "clicks", "spend", "customersearchterm", "placement",
   "advertisedsku", "targeting", "datetime", "settlementid", "type", "total", "couponid", "couponname", "budget", "dealid", "glanceviews", "asin", "uniquecustomers", "cogs", "costperunit",
-  "bulletpoint1", "mainimageurl", "amounttype", "amountdescription", "posteddate", "itemsku", "productname", "status", "reason", "matchtype", "adgroupname", "portfolioname", "startdate", "enddate", "productsales", "sellingfees", "fbafees"]);
+  "bulletpoint1", "mainimageurl", "amounttype", "amountdescription", "posteddate", "itemsku", "productname", "status", "reason", "matchtype", "adgroupname", "portfolioname", "startdate", "enddate", "productsales", "sellingfees", "fbafees",
+  "awb", "awbno", "awbnumber", "awbcode", "trackingnumber", "waybill", "couriername", "freightcharges", "forwardcharges", "shippingcharges", "rtocharges", "codcharges", "totalcharges", "chargedweight"]);
 
 export function detectReport(headers) {
   const h = new Set(headers);

@@ -54,47 +54,7 @@ export async function velocityTrack(f, awbs) {
   });
 }
 
-// Webhook: save a Velocity "status_change" event as the shipment's latest status.
-// Duplicate deliveries (same event_id) and events older than the stored one don't overwrite newer data.
-export async function applyVelocityEvent(db, orgId, body) {
-  const d = body?.data;
-  if (!d || typeof d !== "object") return false;
-  const awb = String(d.tracking_number || d.awb || d.shipment_id || "").trim().slice(0, 60);
-  if (!awb) return false;
-  const ts = v => { const t = v ? new Date(v) : null; return t && !isNaN(t) ? t.toISOString() : null; };
-  const s = v => v == null || v === "" ? null : String(v).slice(0, 300);
-  const at = ts(body.event_timestamp) || new Date().toISOString();
-  const status = s(d.status)?.toLowerCase().replace(/\s+/g, "_") || null;
-  const ev = { at, status, sub_status: s(d.sub_status), event_id: s(body.event_id) };
-  await db.q(`insert into velocity_shipments as v (org_id, awb, shipment_id, order_id, order_ref, order_display_id, status, sub_status, carrier, shipment_type, edd, original_edd, delivered_at, tracking_url, first_event_at, last_event_at, history)
-    values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15, jsonb_build_array($16::jsonb))
-    on conflict (org_id, awb) do update set
-      shipment_id = coalesce(excluded.shipment_id, v.shipment_id), order_id = coalesce(excluded.order_id, v.order_id),
-      order_ref = coalesce(excluded.order_ref, v.order_ref), order_display_id = coalesce(excluded.order_display_id, v.order_display_id),
-      carrier = coalesce(excluded.carrier, v.carrier), tracking_url = coalesce(excluded.tracking_url, v.tracking_url),
-      original_edd = coalesce(v.original_edd, excluded.original_edd), first_event_at = least(v.first_event_at, excluded.first_event_at),
-      status        = case when excluded.last_event_at >= v.last_event_at then excluded.status else v.status end,
-      sub_status    = case when excluded.last_event_at >= v.last_event_at then excluded.sub_status else v.sub_status end,
-      shipment_type = case when excluded.last_event_at >= v.last_event_at then coalesce(excluded.shipment_type, v.shipment_type) else v.shipment_type end,
-      edd           = case when excluded.last_event_at >= v.last_event_at then coalesce(excluded.edd, v.edd) else v.edd end,
-      delivered_at  = coalesce(excluded.delivered_at, v.delivered_at),
-      last_event_at = greatest(v.last_event_at, excluded.last_event_at),
-      history = case when $17::text is not null and exists (select 1 from jsonb_array_elements(v.history) e where e->>'event_id' = $17::text) then v.history
-        else (select coalesce(jsonb_agg(e order by (e->>'at') desc), '[]'::jsonb) from (select e from jsonb_array_elements(v.history || jsonb_build_array($16::jsonb)) e order by (e->>'at') desc limit 30) x) end`,
-    [orgId, awb, s(d.shipment_id), s(d.order_id), s(d.order_external_id), s(d.order_display_id), status, s(d.sub_status), s(d.carrier_name || d.carrier),
-     s(d.shipment_type)?.toLowerCase() || null, ts(d.estimated_delivery_date), ts(d.original_edd), ts(d.delivered_at), s(d.tracking_url), at, JSON.stringify(ev), ev.event_id]);
-  return true;
-}
-
-// Groups for the shipments page. Velocity status codes vary, so match by words.
-export function statusGroup(status, type) {
-  const x = String(status || "").toLowerCase();
-  if (type === "rto" || /rto/.test(x)) return "rto";
-  if (type === "return" || /return|reverse/.test(x)) return "returns";
-  if (/ndr|undeliver|failed|exception|attempt/.test(x)) return "ndr";
-  if (/cancel/.test(x)) return "cancelled";
-  if (/delivered/.test(x) && !/out_for|not/.test(x)) return "delivered";
-  if (/out_for_delivery|ofd/.test(x)) return "out_for_delivery";
-  if (/transit|picked|shipped|dispatch|manifest|reached|hub/.test(x)) return "in_transit";
-  return "pending_pickup";   // created, pickup scheduled and anything not yet moving
-}
+// Webhooks and status groups are shared with the other shipping partners (integrations/shipments.js).
+export { statusGroup } from "./shipments.js";
+import { applyShipmentEvent } from "./shipments.js";
+export const applyVelocityEvent = (db, orgId, body) => applyShipmentEvent(db, orgId, "velocity", body);

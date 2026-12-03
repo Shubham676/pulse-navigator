@@ -138,13 +138,15 @@ function emptyPage(title, sub) {
 const NAV = {
   copilot: { title: "Copilot", groups: [["", [["copilot", "Chat"]]]] },
   agents: { title: "AI agents", groups: [["", [["agents", "All agents"], ["agents-history", "Run history"]]]] },
-  analytics: { title: "Analytics", groups: [["", [["analytics-home", "Overview"]]], ["Sales", [["analytics-orders", "All orders"], ["analytics-shipped", "Shipped orders"], ["analytics-cancelled", "Cancellations"], ["analytics-returns", "Returns"], ["analytics-coupons", "Coupons"], ["analytics-promotions", "Deals and promotions"], ["analytics-analysis", "Sales analysis"], ["analytics-projection", "Sales projection"], ["analytics-repeat", "Repeat purchase"]]], ["Inventory", [["analytics-inventory", "Inventory dashboard"], ["analytics-invproj", "Inventory projection"], ["analytics-suppressed", "Suppressed listings"], ["analytics-pim", "Product master"]]], ["Business", [["analytics-standard", "Standard report"], ["analytics-weekly", "Weekly comparison"], ["analytics-timesheet", "Time sheet"], ["analytics-pnl", "Profit and loss"]]], ["Own store", [["analytics-shopify", "Shopify store"]]]] },
+  analytics: { title: "Analytics", groups: [["", [["analytics-home", "Overview"]]], ["Sales", [["analytics-shipped", "Shipped orders"], ["analytics-cancelled", "Cancellations"], ["analytics-returns", "Returns"], ["analytics-coupons", "Coupons"], ["analytics-promotions", "Deals and promotions"], ["analytics-analysis", "Sales analysis"], ["analytics-projection", "Sales projection"], ["analytics-repeat", "Repeat purchase"]]], ["Inventory", [["analytics-inventory", "Inventory dashboard"], ["analytics-invproj", "Inventory projection"], ["analytics-suppressed", "Suppressed listings"], ["analytics-pim", "Product master"]]], ["Business", [["analytics-standard", "Standard report"], ["analytics-weekly", "Weekly comparison"], ["analytics-timesheet", "Time sheet"], ["analytics-pnl", "Profit and loss"]]], ["Own store", [["analytics-shopify", "Shopify store"]]]] },
+  orders: { title: "Orders", groups: [["", [["orders", "All orders"]]], ["Shipping partners", [["orders-shipments", "Shipments"], ["orders-metrics", "Metrics"]]]] },
   ads: { title: "Ads", groups: [["", [["ads-overview", "Ads overview"], ["ads-campaigns", "Campaign manager"], ["ads-reports", "Reports"]]], ["Tools", [["ads-tracker", "Performance tracker"], ["ads-dayparting", "Dayparting"], ["ads-bids", "Bid analysis"], ["ads-keywords", "Keyword intelligence"]]]] },
   connections: { title: "Connections", groups: [["", [["connections", "All platforms"], ["connections-events", "Webhook events"]]]] },
   account: { title: "Data and account", groups: [["", [["account-data", "Upload reports"], ["account-wallet", "Wallet and invoices"], ["account-memory", "Copilot memory"], ["account-settings", "Brand and team"]]]] }
 };
 const VIEWS = {};
-function route() { const h = (location.hash.slice(1) || "analytics-home").split("?")[0], base = VIEWS[h] ? h : h.replace(/-[a-z0-9_]+$/, ""), sec = base.split("-")[0]; return NAV[sec] && VIEWS[base] ? { h: base, sec, arg: h !== base ? h.slice(base.length + 1) : "" } : { h: "analytics-home", sec: "analytics", arg: "" }; }
+const OLD_PAGES = { "analytics-orders": "orders" };   // pages that moved
+function route() { let h = (location.hash.slice(1) || "analytics-home").split("?")[0]; h = OLD_PAGES[h] || h; const base = VIEWS[h] ? h : h.replace(/-[a-z0-9_]+$/, ""), sec = base.split("-")[0]; return NAV[sec] && VIEWS[base] ? { h: base, sec, arg: h !== base ? h.slice(base.length + 1) : "" } : { h: "analytics-home", sec: "analytics", arg: "" }; }
 function renderSide(r) {
   const n = NAV[r.sec], badge = { "ads-overview": hasData() ? openInsights().length : 0, "analytics-suppressed": SKUS.filter(s => s.suppressed).length };
   const lastOrders = S.D.imports.find(i => i.report === "orders"), lastAds = S.D.imports.find(i => i.report === "ads_campaigns");
@@ -169,7 +171,7 @@ function render() {
 addEventListener("hashchange", () => { render(); $("work").scrollTop = 0; });
 
 async function reload(silent) {
-  try { S.D = await api("GET", "/api/data"); shape(S.D); S.ordD = null; S.ordKey = null; render(); }
+  try { S.D = await api("GET", "/api/data"); shape(S.D); S.ordD = null; S.ordKey = null; S.shpD = null; S.shpKey = null; S.metD = null; S.metKey = null; render(); }
   catch (e) { if (!silent) toast(e.message); }
 }
 
