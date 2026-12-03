@@ -2,6 +2,14 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.12.0 (3 Dec 2026)
+
+- Connections: new **JustShyp** connection (app.justshyp.com), under Shipping and order management. Paste the API access-token from JustShyp (Settings › Shipping › API docs › Rotate key), or use your JustShyp email and password; "Save and test" checks it against JustShyp's warehouse list.
+- **Shipment sync**: Pulse Navigator pulls every JustShyp shipment (all pages) and the last 30 days of NDRs and RTOs every few hours (SYNC_EVERY_HOURS), and straight after connecting. **Sync now** on the JustShyp page runs it at once and shows the last result.
+- JustShyp shipments join the shared `shipments` table: they show under Orders (AWB, courier, status, NDR reason) and in Shipping partners › Shipments and Metrics, with JustShyp as the partner. Repeat syncs don't duplicate a shipment's history.
+- The JustShyp page has **Live shipments** and **Track shipments** (live status, courier and last location for up to 50 AWBs), like Velocity. **Refresh location** on an order now works for JustShyp shipments too.
+- New migration 010 (`integrations.last_sync_at`, `sync_message`). New API: POST /api/integrations/justshyp/sync. Shipments and tracking routes now take the partner: GET /api/integrations/:platform/shipments and POST /api/integrations/:platform/track (Velocity URLs unchanged). Optional JUSTSHYP_BASE_URL.
+
 ## 1.11.0 (3 Dec 2026)
 
 - New **Orders** section in the icon bar. **All orders** moved here from Analytics (old links still work).

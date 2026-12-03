@@ -2,8 +2,8 @@
 // reports, and works out courier company names. One row per AWB in the `shipments` table; the newest status wins.
 import { parseDate } from "../parsers/util.js";
 
-export const SHIPPING_PLATFORMS = ["velocity", "shiprocket", "delhivery"];
-export const SOURCE_NAMES = { velocity: "Velocity", shiprocket: "Shiprocket", delhivery: "Delhivery", upload: "Uploaded report" };
+export const SHIPPING_PLATFORMS = ["velocity", "shiprocket", "delhivery", "justshyp"];
+export const SOURCE_NAMES = { velocity: "Velocity", shiprocket: "Shiprocket", delhivery: "Delhivery", justshyp: "JustShyp", upload: "Uploaded report" };
 
 // Same rules as the SQL function ship_group() (migration 009).
 export function statusGroup(status, type) {
@@ -75,7 +75,7 @@ export function normaliseEvent(platform, body) {
       type: t === "RT" ? "rto" : null, location: first(st, ["StatusLocation"]), at: when(st.StatusDateTime), edd: when(s.ExpectedDeliveryDate || s.PromisedDeliveryDate),
       deliveredAt: t === "DL" && !/rto/i.test(String(st.Status || "")) ? when(st.StatusDateTime) : null };
     if (t === "RT" && !/rto/i.test(e.status || "")) e.status = "RTO " + (e.status || "");
-  } else if (body.awb || body.awb_code || body.tracking_number) {   // Shiprocket and other partners that send flat bodies
+  } else if (body.awb || body.awb_code || body.tracking_number) {   // Shiprocket, JustShyp and other partners that send flat bodies
     const d = body, scan = Array.isArray(d.scans) && d.scans.length ? d.scans[d.scans.length - 1] : null;
     e = { d, awb: first(d, ["awb", "awb_code", "tracking_number"]), shipmentId: first(d, ["shipment_id"]), orderId: first(d, ["sr_order_id"]), orderRef: first(d, ["order_id", "channel_order_id", "order_external_id"]),
       status: first(d, ["current_status", "shipment_status", "status"]), subStatus: first(scan, ["sr-status-label", "activity"]), carrier: first(d, ["courier_name", "carrier_name", "courier"]),

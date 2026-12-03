@@ -114,18 +114,19 @@ export default async function orderRoutes(app) {
     return { orders: rows, page: f.page, size: f.size, total: sum.orders, summary: sum, channels };
   });
 
-  // Latest location of a Velocity shipment, asked from Velocity now (webhooks only send a location with some status changes)
+  // Latest location of a Velocity or JustShyp shipment, asked from the partner now (webhooks only send a location with some status changes)
   app.post("/api/shipments/:awb/locate", { preHandler: requireAuth }, async req => {
     requireOrg(req); canEdit(req);
     const s = await one("select awb, source from shipments where org_id = $1 and awb = $2", [req.org.id, String(req.params.awb)]);
     if (!s) throw new HttpError(404, "Shipment not found.");
-    const row = await one("select * from integrations where org_id = $1 and platform = 'velocity'", [req.org.id]);
-    if (!row) throw new HttpError(400, "Connect Velocity to look up live locations. Other partners update the location with each webhook.");
-    const { velocityTrack } = await import("../integrations/velocity.js");
+    const partner = s.source === "justshyp" ? "justshyp" : "velocity", name = partner === "justshyp" ? "JustShyp" : "Velocity";
+    const row = await one("select * from integrations where org_id = $1 and platform = $2", [req.org.id, partner]);
+    if (!row) throw new HttpError(400, `Connect ${name} to look up live locations. Other partners update the location with each webhook.`);
+    const track = partner === "justshyp" ? (await import("../integrations/justshyp.js")).justshypTrack : (await import("../integrations/velocity.js")).velocityTrack;
     let t;
-    try { [t] = await velocityTrack({ ...row.settings, ...(row.secrets_enc ? decrypt(row.secrets_enc) : {}) }, [s.awb]); }
+    try { [t] = await track({ ...row.settings, ...(row.secrets_enc ? decrypt(row.secrets_enc) : {}) }, [s.awb]); }
     catch (e) { throw new HttpError(502, e.message); }
-    if (!t?.found) throw new HttpError(404, "Velocity has no tracking for this AWB.");
+    if (!t?.found) throw new HttpError(404, `${name} has no tracking for this AWB.`);
     const at = parseDate(t.updatedAt) || new Date();
     if (t.location) await one("update shipments set location = $3, location_at = $4, carrier = coalesce(carrier, nullif($5, '')) where org_id = $1 and awb = $2 returning awb", [req.org.id, s.awb, t.location.slice(0, 300), at, t.courier || ""]);
     return { awb: s.awb, location: t.location || null, locationAt: at, status: t.status || null };

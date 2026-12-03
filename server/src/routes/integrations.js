@@ -12,6 +12,10 @@ import { PLATFORMS, CATEGORIES, byId } from "../integrations/catalog.js";
 import { TESTERS } from "../integrations/testers.js";
 import { SHIPPING_PLATFORMS, applyShipmentEvent, statusGroup } from "../integrations/shipments.js";
 
+const TRACKERS = {
+  velocity: async () => (await import("../integrations/velocity.js")).velocityTrack,
+  justshyp: async () => (await import("../integrations/justshyp.js")).justshypTrack
+};
 const logosDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../web/public/logos");
 const MAX_EVENT_TEXT = 64 * 1024, KEEP_EVENTS = 500;
 
@@ -33,6 +37,7 @@ function present(row, p, { admin }) {
   const secrets = row.secrets_enc ? decrypt(row.secrets_enc) : {};
   return {
     platform: row.platform, status: row.status, message: row.message, lastTestAt: row.last_test_at, updatedAt: row.updated_at,
+    lastSyncAt: row.last_sync_at || null, syncMessage: row.sync_message || null,
     settings: row.settings,
     secrets: Object.fromEntries(p.fields.filter(f => f.type === "secret" && secrets[f.key]).map(f => [f.key, mask(secrets[f.key])])),
     webhookUrl: p.webhook ? webhookUrl(row.webhook_token) : null,
@@ -98,35 +103,51 @@ export default async function integrationRoutes(app) {
                    values ($1,$2,$3,$4,$5,$6,$7) returning *`, [req.org.id, p.id, settings, secretsEnc, randomToken(24), encrypt({ secret: "whsec_" + randomToken(24) }), req.user.id]);
     await audit(req, "integration.save", { platform: p.id });
     const result = await runTest(req, row, p);
+    if (p.id === "justshyp" && result.ok) { const { enqueue } = await import("../jobs/worker.js"); await enqueue(req.org.id, "justshyp_sync"); }
     const fresh = await one("select * from integrations where id=$1", [row.id]);
     return { ...result, integration: present(fresh, p, { admin: true }) };
   });
 
-  // Velocity Shipping: track shipments by AWB with the saved credentials
-  app.post("/api/integrations/velocity/track", { preHandler: requireAuth }, async req => {
+  // Velocity and JustShyp: track shipments by AWB with the saved credentials
+  app.post("/api/integrations/:platform/track", { preHandler: requireAuth }, async req => {
     requireOrg(req); canEdit(req);
     const awbs = [...new Set(String(req.body?.awbs || "").split(/[\s,;]+/).map(x => x.trim()).filter(x => /^[A-Za-z0-9-]{4,40}$/.test(x)))].slice(0, 50);
     if (!awbs.length) throw new HttpError(400, "Enter one or more AWB numbers.");
-    const row = await one("select * from integrations where org_id=$1 and platform='velocity'", [req.org.id]);
-    if (!row) throw new HttpError(400, "Connect Velocity first.");
+    const platform = req.params.platform;
+    if (!TRACKERS[platform]) throw new HttpError(404, "Tracking is not available for this platform.");
+    const row = await one("select * from integrations where org_id=$1 and platform=$2", [req.org.id, platform]);
+    if (!row) throw new HttpError(400, `Connect ${byId[platform].name} first.`);
     const fields = { ...row.settings, ...(row.secrets_enc ? decrypt(row.secrets_enc) : {}) };
-    const { velocityTrack } = await import("../integrations/velocity.js");
-    try { return { results: await velocityTrack(fields, awbs) }; }
+    try { return { results: await (await TRACKERS[platform]())(fields, awbs) }; }
     catch (e) { throw new HttpError(502, e.message); }
   });
 
-  // Velocity Shipping: live shipments built from webhooks
-  app.get("/api/integrations/velocity/shipments", { preHandler: requireAuth }, async req => {
+  // JustShyp: pull shipments now (also runs every few hours)
+  app.post("/api/integrations/justshyp/sync", { preHandler: requireAuth }, async req => {
+    requireOrg(req); canEdit(req);
+    const row = await one("select * from integrations where org_id=$1 and platform='justshyp'", [req.org.id]);
+    if (!row) throw new HttpError(400, "Connect JustShyp first.");
+    const { runJustShypSync } = await import("../integrations/justshyp-sync.js");
+    const r = await runJustShypSync(req.org.id);
+    if (!r.ok) throw new HttpError(502, r.message);
+    return r;
+  });
+
+  // Shipping partners: live shipments from webhooks (and, for JustShyp, scheduled pulls)
+  app.get("/api/integrations/:platform/shipments", { preHandler: requireAuth }, async req => {
     requireOrg(req);
+    const platform = req.params.platform;
+    if (!SHIPPING_PLATFORMS.includes(platform)) throw new HttpError(404, "Unknown shipping partner.");
     const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
     const rows = await many(`select awb, shipment_id, order_id, order_ref, order_display_id, status, sub_status, carrier, shipment_type, edd, original_edd, delivered_at, tracking_url, first_event_at, last_event_at, history, location
-      from shipments where org_id=$1 and source='velocity' and last_event_at >= now() - ($2 || ' days')::interval order by last_event_at desc limit 5000`, [req.org.id, String(days)]);
+      from shipments where org_id=$1 and source=$3 and last_event_at >= now() - ($2 || ' days')::interval order by last_event_at desc limit 5000`, [req.org.id, String(days), platform]);
     const counts = {};
     for (const r of rows) { r.group = statusGroup(r.status, r.shipment_type); counts[r.group] = (counts[r.group] || 0) + 1; r.late = !r.delivered_at && r.edd && new Date(r.edd) < new Date() && !["delivered", "rto", "cancelled"].includes(r.group); }
     const g = String(req.query.group || ""), qq = String(req.query.q || "").trim().toLowerCase();
     const list = rows.filter(r => (!g || (g === "late" ? r.late : r.group === g)) && (!qq || [r.awb, r.order_ref, r.order_display_id, r.order_id, r.carrier].some(v => v && v.toLowerCase().includes(qq))));
-    const last = await one("select max(received_at) last, count(*) filter (where not verified)::int unverified from webhook_events where org_id=$1 and platform='velocity' and received_at >= now() - interval '7 days'", [req.org.id]);
-    return { days, total: rows.length, counts: { ...counts, late: rows.filter(r => r.late).length }, shipments: list.slice(0, 500), lastEventAt: last?.last || null, unverified: last?.unverified || 0 };
+    const last = await one("select max(received_at) last, count(*) filter (where not verified)::int unverified from webhook_events where org_id=$1 and platform=$2 and received_at >= now() - interval '7 days'", [req.org.id, platform]);
+    const integ = await one("select last_sync_at, sync_message from integrations where org_id=$1 and platform=$2", [req.org.id, platform]);
+    return { days, platform, lastSyncAt: integ?.last_sync_at || null, syncMessage: integ?.sync_message || null, total: rows.length, counts: { ...counts, late: rows.filter(r => r.late).length }, shipments: list.slice(0, 500), lastEventAt: last?.last || null, unverified: last?.unverified || 0 };
   });
 
   app.post("/api/integrations/:platform/test", { preHandler: requireAuth }, async req => {

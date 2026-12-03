@@ -62,6 +62,12 @@ export const TESTERS = {
     await velocityTrack(f, ["PULSETEST0000"]);   // checks the token works on a real API call
     return f.api_key ? "Velocity accepted the API key." : "Velocity accepted the API username and password.";
   },
+  async justshyp(f) {
+    if (!f.access_token && !(f.email && f.password)) throw new Error("Paste the API access-token, or enter your JustShyp email and password.");
+    const { justshypToken, justshypTest } = await import("./justshyp.js");
+    await justshypToken(f, { fresh: true });
+    return justshypTest(f);
+  },
   async webhook_out(f, ctx) {
     const u = safeUrl(f.url);
     const body = JSON.stringify({ event: "pulse.test", sentAt: new Date().toISOString(), brand: ctx.orgName, message: "Test event from Pulse Navigator" });
