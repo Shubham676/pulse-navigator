@@ -19,7 +19,7 @@ const oauthApp = [T("client_id", "Client ID"), S("client_secret", "Client secret
 const partner = (id, name, category, color, letters) => ({ id, name, category, color, letters, access: "partner", fields: partnerFields, webhook: "generic",
   note: `${name} gives API access to approved partners. Save your seller details now; until API access is switched on, send ${name} events to the webhook address below.` });
 
-export const CATEGORIES = ["Indian marketplaces", "Quick commerce", "Your own store", "Global marketplaces", "Shipping and order management", "Ads and analytics", "Custom connections"];
+export const CATEGORIES = ["Indian marketplaces", "Quick commerce", "Your own store", "Global marketplaces", "Shipping and order management", "Ads and analytics", "Payments", "Custom connections"];
 
 export const PLATFORMS = [
   { id: "amazon", name: "Amazon", category: "Indian marketplaces", color: "#FF9900", letters: "a", access: "live", fields: [], webhook: null,
@@ -84,6 +84,9 @@ export const PLATFORMS = [
   { id: "ga4", name: "Google Analytics 4", category: "Ads and analytics", color: "#E37400", letters: "GA", access: "api", webhook: null,
     fields: [T("property_id", "GA4 property ID", { placeholder: "123456789" }), S("service_account_json", "Service account key (the whole JSON file)")],
     note: "Pulls daily sessions, users and purchases by channel for Marketing ROI (conversion rate per channel). Property ID: GA4 › Admin › Property details (a number, not G-XXXX). Key: Google Cloud console › create a service account, enable the Google Analytics Data API, Keys › Add key › JSON. Then add the service account's email as a Viewer in GA4 › Admin › Property access management." },
+  { id: "razorpay", name: "Razorpay", category: "Payments", color: "#0C2451", letters: "Rp", access: "api", webhook: "razorpay",
+    fields: [T("key_id", "Key ID", { placeholder: "rzp_live_…" }), S("key_secret", "Key secret"), S("webhook_secret", "Webhook secret (only if you add the webhook below)", { required: false })],
+    note: "Your store's Razorpay account (Magic Checkout and payment links). Pulls every payment with its exact Razorpay fee and GST, refunds and settlements, so Profit and loss uses real gateway fees instead of the 2% estimate. Keys: Razorpay Dashboard › Account & Settings › API Keys › Generate key (the secret is shown once). For instant updates, add the webhook address below in Account & Settings › Webhooks with the events payment.captured, payment.failed, refund.processed and settlement.processed, and a secret you choose." },
   { id: "webhook_in", name: "Incoming webhook", category: "Custom connections", color: "#2F6F62", letters: "→", access: "webhook", webhook: "generic", fields: [],
     note: "Any system can send events to Pulse Navigator: POST JSON to the address below. Sign the body with the signing secret (header X-Pulse-Signature: sha256=<hex HMAC>) so Pulse Navigator can verify it." },
   { id: "webhook_out", name: "Outgoing webhook", category: "Custom connections", color: "#2F6F62", letters: "←", access: "api", webhook: null,

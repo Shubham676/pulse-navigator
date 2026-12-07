@@ -6,9 +6,10 @@ import { decrypt } from "../lib/crypto.js";
 export const AD_SYNCERS = {
   meta_ads: async () => (await import("./meta-ads.js")).syncMetaAds,
   google_ads: async () => (await import("./google.js")).syncGoogleAds,
-  ga4: async () => (await import("./google.js")).syncGa4
+  ga4: async () => (await import("./google.js")).syncGa4,
+  razorpay: async () => (await import("../integrations/razorpay.js")).syncRazorpay
 };
-const NAMES = { meta_ads: "Meta Ads", google_ads: "Google Ads", ga4: "Google Analytics" };
+const NAMES = { meta_ads: "Meta Ads", google_ads: "Google Ads", ga4: "Google Analytics", razorpay: "Razorpay" };
 
 export async function runAdSync(platform, orgId) {
   if (!AD_SYNCERS[platform]) return { ok: false, message: "Unknown platform." };

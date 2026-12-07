@@ -130,8 +130,9 @@ async function saveOrder(orgId, o, lines) {
         (o.discountCodes || []).join(", ") || null, o.shippingAddress?.city || null, o.shippingAddress?.provinceCode || null, o.shippingAddress?.zip || null,
         o.customer?.id ? sha256(`${orgId}:${o.customer.id}`).slice(0, 32) : null]);
     const a = attributeOrder(o);
-    await c.query("update shopify_orders set utm_source=$3, utm_medium=$4, utm_campaign=$5, utm_content=$6, utm_term=$7, referrer=$8, channel=$9 where org_id=$1 and order_id=$2",
-      [orgId, o.id, a.utm_source, a.utm_medium, a.utm_campaign, a.utm_content, a.utm_term, a.referrer, a.channel]);
+    const payRef = (o.customAttributes || []).find(x => /^razorpay_payment_id$/i.test(x.key))?.value || null;
+    await c.query("update shopify_orders set utm_source=$3, utm_medium=$4, utm_campaign=$5, utm_content=$6, utm_term=$7, referrer=$8, channel=$9, payment_ref=$10 where org_id=$1 and order_id=$2",
+      [orgId, o.id, a.utm_source, a.utm_medium, a.utm_campaign, a.utm_content, a.utm_term, a.referrer, a.channel, payRef && /^pay_\w+$/.test(payRef) ? payRef : null]);
     await c.query("delete from shopify_order_lines where org_id=$1 and order_id=$2", [orgId, o.id]);
     for (const l of lines) {
       await c.query(`insert into shopify_order_lines (org_id, line_id, order_id, sku, title, product_id, variant_id, quantity, ordered_qty, unit_price, line_total, discount, tax)

@@ -83,6 +83,7 @@ function connectionPage(id) {
   const secretRow = it && admin ? `<div class="lcd" style="margin-top:12px"><b>Signing secret</b><div style="display:flex;gap:8px;margin-top:6px"><input class="inp" id="intSecret" type="password" readonly value="${esc(it.signingSecret || "")}" aria-label="Signing secret"><button type="button" class="btn" data-act="intshow">Show</button><button type="button" class="btn" data-act="copy" data-copy="intSecret">Copy</button></div></div>` : "";
   const how = {
     shopify: `In Shopify admin go to <b>Settings → Notifications → Webhooks</b>, click <b>Create webhook</b>, choose an event (for example Order creation), format <b>JSON</b>, and paste the address above. Paste the key Shopify signs webhooks with into <b>API secret key</b> above so Pulse Navigator can verify each event.`,
+    razorpay: `In Razorpay go to <b>Account &amp; Settings › Webhooks › Add new webhook</b>. Paste the address above as the Webhook URL, type a <b>secret</b> of your choice, and tick <b>payment.captured</b>, <b>payment.failed</b>, <b>refund.processed</b> and <b>settlement.processed</b>. Put the same secret in <b>Webhook secret</b> on the left and save. Updates are only applied when the signature matches.`,
     woocommerce: `In WordPress go to <b>WooCommerce → Settings → Advanced → Webhooks → Add webhook</b>. Set the delivery URL to the address above and use the same <b>Secret</b> as the webhook secret saved above.`,
     generic: `Send a <b>POST</b> with a JSON body to the address above. Put the event name in the <b>X-Event-Type</b> header or an <code>event</code> field. To prove it came from you, add the header <b>X-Pulse-Signature: sha256=&lt;HMAC-SHA256 of the body, hex, using the signing secret&gt;</b>, or send the signing secret itself as <b>X-API-Key</b> (or <b>Authorization: Bearer</b>). Unsigned events are kept but marked unverified.`
   }[p.webhook];
@@ -99,6 +100,7 @@ function connectionPage(id) {
     + (p.id === "justshyp" ? justshypSyncCard(it) : "")
     + (p.id === "google_ads" ? googleSignInCard(it) : "")
     + adSyncCard(p, it)
+    + (p.id === "razorpay" ? razorpayCard(it) : "")
     + (p.id === "velocity" || p.id === "justshyp" ? velocityShipmentsCard(it, p) + velocityTrackCard(it, p) : "");
 }
 const VEL_GROUPS = [["", "All"], ["pending_pickup", "Pickup pending"], ["in_transit", "In transit"], ["out_for_delivery", "Out for delivery"], ["delivered", "Delivered"], ["ndr", "NDR"], ["rto", "RTO"], ["returns", "Returns"], ["cancelled", "Cancelled"], ["late", "Past delivery date"]];
@@ -170,7 +172,22 @@ function justshypSyncCard(it) {
     { right: canEdit() ? `<button type="button" class="btn sm pri" data-act="jssync">Sync now</button>` : "" })}</div>`;
 }
 
+function razorpayCard(it) {
+  if (!it) return "";
+  const days = S.rzpDays || 30;
+  if (!S.rzp || S.rzp.days !== days) { S.rzp = { loading: true, days }; api("GET", "/api/integrations/razorpay/summary?days=" + days).then(r => { S.rzp = r; render(); }).catch(e => { S.rzp = { error: e.message, days }; render(); }); }
+  const R = S.rzp, sel = `<select class="inp" id="rzpDays" aria-label="Period">${[[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([v, l]) => `<option value="${v}"${days === v ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+  if (R.loading || R.error) return `<div style="margin-top:16px">${card("Payments", `<p class="note">${R.error ? esc(R.error) : "Loading…"}</p>`, { right: sel })}</div>`;
+  if (!R.captured_n && !R.failed_n) return `<div style="margin-top:16px">${card("Payments", `<p class="note">No payments pulled yet. The first sync brings in the last 90 days a minute or so after connecting.</p>`, { right: sel })}</div>`;
+  const fmtD = v => new Date(v).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  const k = `<div class="kpis">${kpi("Collected", R.captured, null, inr, false, `${num(R.captured_n)} payments${R.failed_n ? `, ${num(R.failed_n)} failed` : ""}`)}${kpi("Razorpay fees", R.fees, null, inr, false, `${pct(R.captured ? R.fees / R.captured : 0, 2)} of payments, incl. ${inr(R.tax)} GST`)}${kpi("Refunded", R.refunded, null, inr, false, "")}${kpi("Settled to bank", R.settled, null, inr, false, `${num(R.settlementsN)} settlements`)}</div>`;
+  const m = R.byMethod.length ? `<h4 style="margin:16px 0 6px">By payment method</h4><div class="tw"><table><thead><tr><th class="l">Method</th><th>Payments</th><th>Amount</th><th>Fees</th><th>Fee %</th></tr></thead><tbody>${R.byMethod.map(x => `<tr><td class="l">${esc(String(x.method).toUpperCase() === "UPI" ? "UPI" : x.method[0].toUpperCase() + x.method.slice(1))}</td><td>${num(x.n)}</td><td>${inr(x.amount)}</td><td>${inr(x.fees, 2)}</td><td>${pct(x.amount ? x.fees / x.amount : 0, 2)}</td></tr>`).join("")}</tbody></table></div>` : "";
+  const st = R.settlements.length ? `<h4 style="margin:16px 0 6px">Recent settlements</h4><div class="tw"><table><thead><tr><th class="l">Date</th><th>Amount</th><th>Fees</th><th class="l">Status</th><th class="l">UTR</th></tr></thead><tbody>${R.settlements.map(x => `<tr><td class="l">${fmtD(x.created_at)}</td><td>${inr(x.amount, 2)}</td><td>${inr(x.fees, 2)}</td><td class="l">${esc(x.status || "–")}</td><td class="l">${esc(x.utr || "–")}</td></tr>`).join("")}</tbody></table></div>` : "";
+  const rc = R.recon.with_ref ? `<p class="note" style="margin-top:12px">${num(R.recon.matched)} of ${num(R.recon.with_ref)} Shopify orders paid through Razorpay match a Razorpay payment.${R.recon.missing ? ` ${num(R.recon.missing)} don't yet; they usually appear after the next sync.` : ""}</p>` : "";
+  return `<div style="margin-top:16px">${card("Payments", k + m + st + rc, { sub: "Profit and loss uses these fees instead of the 2% estimate.", right: sel })}</div>`;
+}
 const AD_SYNC = {
+  razorpay: ["Payments sync", "Pulls payments, fees, refunds and settlements every few hours, and at once through the webhook if you add it."],
   meta_ads: ["Ad spend sync", "Pulls daily spend, impressions, clicks and Meta-reported purchases per campaign every few hours."],
   google_ads: ["Ad spend sync", "Pulls daily spend, clicks, conversions and conversion value per campaign every few hours."],
   ga4: ["Traffic sync", "Pulls daily sessions, users and purchases by channel (source and medium) every few hours."]
@@ -180,8 +197,8 @@ function adSyncCard(p, it) {
   const [title, what] = AD_SYNC[p.id];
   const when = it.lastSyncAt ? new Date(it.lastSyncAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null;
   return `<div style="margin-top:16px">${card(title, `<p class="note" style="margin-top:0">${when ? `Last sync ${esc(when)}${it.syncMessage ? `: ${esc(it.syncMessage)}` : ""}` : it.status === "connected" ? "Not synced yet. The first pull (last 90 days) starts a minute or so after connecting." : "Starts once the connection works."}</p>
-    <p class="note">${what} See the results in Analytics › Marketing ROI.</p>`,
-    { right: `${canEdit() && it.status === "connected" ? `<button type="button" class="btn sm pri" data-act="adsync" data-p="${p.id}">Sync now</button> ` : ""}<a class="btn sm ghost" href="#analytics-roi">Marketing ROI</a>` })}</div>`;
+    <p class="note">${what} See the results in ${p.id === "razorpay" ? "Analytics › Profit and loss" : "Analytics › Marketing ROI"}.</p>`,
+    { right: `${canEdit() && it.status === "connected" ? `<button type="button" class="btn sm pri" data-act="adsync" data-p="${p.id}">Sync now</button> ` : ""}${p.id === "razorpay" ? `<a class="btn sm ghost" href="#analytics-pnl">Profit and loss</a>` : `<a class="btn sm ghost" href="#analytics-roi">Marketing ROI</a>`}` })}</div>`;
 }
 function googleSignInCard(it) {
   const redirect = new URL("api/integrations/google_ads/oauth/callback", location.href.split("#")[0]).href;
@@ -193,4 +210,4 @@ function googleSignInCard(it) {
     <p class="note">Save the form above with your client ID, client secret, developer token and customer ID first. Then sign in with a Google account that can see the Google Ads account; Pulse Navigator only asks to read it.</p>
     ${!it ? `<p class="note">Save the connection first.</p>` : isAdmin() ? `<a class="btn ${signed ? "" : "pri"}" href="api/integrations/google_ads/oauth/start">${signed ? "Sign in again" : "Sign in with Google"}</a>${signed ? ` <span class="pill ok" style="margin-left:8px">Signed in</span>` : ""}` : `<p class="note">An admin needs to sign in.</p>`}`)}</div>`;
 }
-function intReset() { S.ints = null; S.intEvents = {}; S.intAllEvents = null; S.velShip = null; S.velTrack = null; }
+function intReset() { S.ints = null; S.intEvents = {}; S.intAllEvents = null; S.velShip = null; S.velTrack = null; S.rzp = null; }

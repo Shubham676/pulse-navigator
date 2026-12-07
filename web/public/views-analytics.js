@@ -262,7 +262,9 @@ const num0 = v => v ? num(v) : "–";
 VIEWS["analytics-pnl"] = () => {
   if (!S.D.daily.length && !S.D.txBuckets.length) return emptyPage("Profit and loss", "What came in, what Amazon and ads took, and what is left.") + costCard(new Map()) + expenseCard(expensesInWindow());
   const tb = S.D.txBuckets, exact = tb.length > 0, m = range(30), adsFromReports = adTotals().spend;
-  const SHOP_FEE = 0.02, shopRev = sum(DAILY.slice(-30).map(d => d.shopRev || 0)), amzRev = m.rev - shopRev;   // Shopify: payment gateway fee estimate
+  const RZP = S.D.razorpay || {}, rzpOn = RZP.captured > 0;   // Razorpay connected: real gateway fees
+  const SHOP_FEE = rzpOn ? RZP.fees / RZP.captured : 0.02, shopRev = sum(DAILY.slice(-30).map(d => d.shopRev || 0)), amzRev = m.rev - shopRev;   // Shopify: payment gateway fee
+  const shopFeeLine = rzpOn ? [`Razorpay fees (actual, incl. ${inr(RZP.tax)} GST; ${pct(SHOP_FEE, 2)} of payments)`, RZP.fees] : [`Shopify payment gateway fees (estimated at ${pct(SHOP_FEE, 0)})`, shopRev * SHOP_FEE];
   const units30 = new Map(SKUS.map(s => [s.sku, skuRange(s.sku, 30).units])), cogs = sum(SKUS.map(s => (units30.get(s.sku) || 0) * (s.cogs || 0))), noCost = SKUS.filter(s => s.cogs == null && units30.get(s.sku)).length;
   let income, lines;
   if (exact) {
@@ -273,10 +275,10 @@ VIEWS["analytics-pnl"] = () => {
     lines = [["Selling fees (commission and closing fee)", -sum(tb.map(x => x.selling_fees))], ["Fulfilment and shipping fees", -sum(tb.filter(x => !x.storage).map(x => x.fba_fees))], ["Storage and inventory fees", storage > 0 ? storage : -sum(tb.filter(x => x.storage).map(x => x.fba_fees))],
       ["Other transaction fees", -sum(tb.map(x => x.other_fees))], ["Cost of advertising", adCost || adsFromReports], ["Other charges", -sum(tb.filter(x => !x.ads && !x.storage).map(x => x.other))]];
     lines.push(["TCS and TDS withheld (claimable)", -sum(tb.map(x => x.tax_withheld))]);
-    if (shopRev > 0) { income.push(["Shopify sales (from orders)", shopRev]); lines.push([`Shopify payment gateway fees (estimated at ${pct(SHOP_FEE, 0)})`, shopRev * SHOP_FEE]); }
+    if (shopRev > 0) { income.push(["Shopify sales (from orders)", shopRev]); lines.push(shopFeeLine); }
   } else {
     income = shopRev > 0 ? [["Amazon sales (from orders)", amzRev], ["Shopify sales (from orders)", shopRev]].filter(x => x[1] > 0) : [["Product sales (from orders)", m.rev]];
-    lines = [[`Amazon fees (estimated at ${pct(FEE(), 0)})`, amzRev * FEE()], ...(shopRev > 0 ? [[`Shopify payment gateway fees (estimated at ${pct(SHOP_FEE, 0)})`, shopRev * SHOP_FEE]] : []), ["Cost of advertising", adsFromReports]].filter(x => x[1] > 0 || /advertising/.test(x[0]));
+    lines = [[`Amazon fees (estimated at ${pct(FEE(), 0)})`, amzRev * FEE()], ...(shopRev > 0 || rzpOn ? [shopFeeLine] : []), ["Cost of advertising", adsFromReports]].filter(x => x[1] > 0 || /advertising/.test(x[0]));
   }
   const parts = { raw: 0, pack: 0, mkt: 0, other: 0 };
   for (const s of SKUS) { const u = units30.get(s.sku) || 0; if (!u) continue; const c = s.costParts || { raw: 0, pack: 0, mkt: 0, other: s.cogs || 0 }; for (const k in parts) parts[k] += u * c[k]; }
@@ -287,7 +289,7 @@ VIEWS["analytics-pnl"] = () => {
   lines.push(...[...expByCat].sort((a, b) => b[1] - a[1]).map(([c, v]) => [`${c} (entered by you)`, v]));
   const ti = sum(income.map(x => x[1])), te = sum(lines.map(x => x[1])), net = ti - te, colors = ["#0E6B62", "#E09A1A", "#6C8EBF", "#B5483B", "#8A9A5B", "#9C6ADE", "#4BA3A3", "#C9A227"];
   const feeBySku = new Map(S.D.txSku.map(r => [r.sku, r]));
-  return head("Profit and loss", `Last 30 days. ${exact ? "Amazon fees from your transaction report." : S.D.channels?.amazon ? "Estimated from orders and ads; upload the Amazon transaction report for exact fees." : "Estimated from orders and ads."}${shopRev > 0 ? " Shopify payment fees are estimated at 2%." : ""}`, `<button type="button" class="btn" data-act="costjump">Product costs</button>${copyBtn()}`)
+  return head("Profit and loss", `Last 30 days. ${exact ? "Amazon fees from your transaction report." : S.D.channels?.amazon ? "Estimated from orders and ads; upload the Amazon transaction report for exact fees." : "Estimated from orders and ads."}${rzpOn ? " Payment gateway fees are actual, from Razorpay." : shopRev > 0 ? ` Shopify payment fees are estimated at 2%${S.D.razorpay?.connected ? "" : "; <a href=\"#connections-razorpay\">connect Razorpay</a> for the actual fees"}.` : ""}`, `<button type="button" class="btn" data-act="costjump">Product costs</button>${copyBtn()}`)
     + (exact || !S.D.channels?.amazon ? "" : need("Amazon fees here are an estimate. Upload the date range transaction report from Payments for exact fees, refunds and TCS.", "transactions"))
     + (noCost ? strip([{ t: "warn", h: `${noCost} selling SKU${noCost > 1 ? "s have" : " has"} no cost`, p: "Profit after COGS leaves them out. Add costs in Product master." }]) : "")
     + `<div class="kpis">${kpi("Net sales", ti, null, inr, false, "after refunds and rebates")}${kpi(expWin.length ? "Fees, ads and expenses" : shopRev > 0 ? "Fees and ads" : "Amazon fees and ads", te, null, inr, false, ti ? pct(te / ti) + " of sales" : "")}${kpi(expWin.length ? "Left after expenses" : "Payout", net, null, inr, false, "before product cost")}${kpi("Profit after COGS", net - cogs, null, inr, false, ti ? pct((net - cogs) / ti) + " margin" : "")}</div>`

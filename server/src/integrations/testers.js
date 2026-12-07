@@ -85,6 +85,11 @@ export const TESTERS = {
     const n = await ga4Check(f);
     return `Connected. ${n.toLocaleString("en-IN")} sessions in the last 7 days. The last 90 days are being pulled.`;
   },
+  async razorpay(f) {
+    const { razorpayCheck } = await import("./razorpay.js");
+    const r = await razorpayCheck(f);
+    return `Connected to Razorpay (${r.mode} mode). The last 90 days of payments and settlements are being pulled.`;
+  },
   async webhook_out(f, ctx) {
     const u = safeUrl(f.url);
     const body = JSON.stringify({ event: "pulse.test", sentAt: new Date().toISOString(), brand: ctx.orgName, message: "Test event from Pulse Navigator" });

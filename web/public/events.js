@@ -120,7 +120,7 @@ document.addEventListener("click", async e => {
     case "velrefresh": velLoad(); render(); break;
     case "adsync": {
       const r = await act(() => api("POST", `/api/integrations/${d.p}/sync`), b);
-      if (r) { const it = (S.ints?.integrations || []).find(x => x.platform === d.p); if (it) { it.lastSyncAt = r.lastSyncAt; it.syncMessage = r.message; } toast(r.message); S.roi = null; render(); }
+      if (r) { const it = (S.ints?.integrations || []).find(x => x.platform === d.p); if (it) { it.lastSyncAt = r.lastSyncAt; it.syncMessage = r.message; } toast(r.message); S.roi = null; S.rzp = null; reload(true); }
       break;
     }
     case "jssync": {
@@ -153,6 +153,7 @@ addEventListener("keydown", e => { if (e.key === "Escape") { closeModal(); $("dr
 
 document.addEventListener("change", async e => {
   const t = e.target, d = t.dataset;
+  if (t.id === "rzpDays") { S.rzpDays = Number(t.value) || 30; render(); return; }
   if (t.id === "roiDays") { S.roiDays = Number(t.value) || 30; render(); return; }
   if (t.id === "costKind") { costRead().kind = t.value; render(); return; }
   if (t.id === "upFiles") { uploadFiles(t.files); t.value = ""; return; }

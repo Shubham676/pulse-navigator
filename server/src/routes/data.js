@@ -81,6 +81,11 @@ export async function loadData(org) {
   const expenses = await P(`select id, spent_on::text as date, category, description, amount::float8 as amount, monthly from expenses
     where org_id=$1 and (monthly or spent_on >= (now() - interval '400 days')::date) order by spent_on desc, id desc`);
   const costSheets = await P(`select ${COST_COLS} from cost_sheets where org_id=$1 order by kind, sku`);
+  // Razorpay: actual gateway fees for the last 30 days (Profit and loss uses them instead of the 2% estimate)
+  const [rzp] = await P(`select count(*)::int as payments, coalesce(sum(amount), 0)::float8 as captured, coalesce(sum(fee), 0)::float8 as fees, coalesce(sum(tax), 0)::float8 as tax,
+      coalesce(sum(amount_refunded), 0)::float8 as refunded
+    from razorpay_payments where org_id=$1 and status in ('captured', 'refunded') and (created_at at time zone 'Asia/Kolkata')::date > (now() at time zone 'Asia/Kolkata')::date - 30`);
+  const rzpConn = await P(`select status from integrations where org_id=$1 and platform='razorpay'`);
   const orgRow = await one("select name, marketplace, target_acos, fee_rate, wallet_paise, billing_name, billing_gstin, billing_state_code, billing_address from orgs where id=$1", [id]);
   return mergeShopify({
     asOf: new Date().toISOString(),
@@ -89,6 +94,7 @@ export async function loadData(org) {
     products, daily, dayOrders, dayReturns, hourly, dowHour, heat7, orders, returns, geo, splits,
     campaigns, adDaily, terms, placements, coupons, deals, health, txBuckets, txSku, repeat, traffic, trafficDay, imports, trackers, dayparts, memory, changes, negatives, links,
     expenses, costSheets,
+    razorpay: { connected: rzpConn[0]?.status === "connected", ...rzp },
     connections: conns.map(c => ({ kind: c.kind, status: c.status, lastSync: c.last_sync_at, error: c.last_error, account: c.config?.accountName || null })),
     channels: { amazon: daily.length > 0 || products.length > 0, shopify: false }
   }, shop);

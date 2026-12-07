@@ -15,6 +15,7 @@ const HANDLERS = {
   meta_ads_sync: job => adSync("meta_ads", job),
   google_ads_sync: job => adSync("google_ads", job),
   ga4_sync: job => adSync("ga4", job),
+  razorpay_sync: job => adSync("razorpay", job),
   justshyp_sync: async job => {
     const r = await (await import("../integrations/justshyp-sync.js")).runJustShypSync(job.org_id);
     if (!r.ok) throw new Error(r.message);
@@ -63,7 +64,7 @@ async function schedule() {
   const pulls = await many(`select org_id from integrations where platform='justshyp' and status='connected' and (last_sync_at is null or last_sync_at < now() - ($1 || ' hours')::interval)`, [String(config.syncEveryHours)]);
   for (const c of pulls) await enqueue(c.org_id, "justshyp_sync");
   // Ad platforms (Meta Ads): refresh spend every few hours
-  const ads = await many(`select org_id, platform from integrations where platform in ('meta_ads','google_ads','ga4') and status='connected' and (last_sync_at is null or last_sync_at < now() - ($1 || ' hours')::interval)`, [String(Math.min(config.syncEveryHours, 4))]);
+  const ads = await many(`select org_id, platform from integrations where platform in ('meta_ads','google_ads','ga4','razorpay') and status='connected' and (last_sync_at is null or last_sync_at < now() - ($1 || ' hours')::interval)`, [String(Math.min(config.syncEveryHours, 4))]);
   for (const c of ads) await enqueue(c.org_id, c.platform + "_sync");
   // a job left 'running' by a crashed process is released after an hour
   await q("update jobs set state='queued', updated_at=now() where state='running' and updated_at < now() - interval '1 hour'");

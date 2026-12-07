@@ -2,6 +2,15 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.15.0 (7 Dec 2026)
+
+- New **Razorpay** connection (Connections › Payments) for the store's own Razorpay account: key ID and key secret (Account & Settings › API Keys). Pulls every payment with its exact Razorpay fee and GST, refunds and settlements: the last 90 days on connecting, then every few hours; **Sync now**.
+- Optional **webhook** (payment.captured, payment.failed, refund.processed, settlement.processed) for instant updates. Updates are applied only when the X-Razorpay-Signature matches the webhook secret; buyers' email, phone, card and UPI details are removed before an event is stored.
+- The Razorpay page shows collected amount, Razorpay fees (with GST and fee %), refunds, money settled to the bank, a split by payment method, recent settlements with UTR, and how many Shopify orders paid through Razorpay match a Razorpay payment.
+- **Profit and loss** uses the actual Razorpay fees for the last 30 days instead of the 2% estimate once payments are pulled; profit by SKU uses the actual fee rate.
+- Shopify orders keep the Razorpay payment ID saved by Magic Checkout (`payment_ref`).
+- New migration 013 (razorpay_payments, razorpay_settlements, shopify_orders.payment_ref). New API: GET /api/integrations/razorpay/summary; Razorpay uses POST /api/integrations/razorpay/sync. RAZORPAY_API_URL for testing.
+
 ## 1.14.0 (7 Dec 2026)
 
 - **Google Ads** connection now syncs: customer ID, developer token and an OAuth client, then **Sign in with Google** on the connection page (it shows the redirect address to add to the OAuth client). Pulls daily spend, impressions, clicks, conversions and conversion value per campaign: the last 90 days on connecting, then every few hours; **Sync now**. Google Ads API v26 (GOOGLE_ADS_API_VERSION).

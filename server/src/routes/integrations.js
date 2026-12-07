@@ -109,7 +109,7 @@ export default async function integrationRoutes(app) {
     await audit(req, "integration.save", { platform: p.id });
     const result = await runTest(req, row, p);
     if (p.id === "justshyp" && result.ok) { const { enqueue } = await import("../jobs/worker.js"); await enqueue(req.org.id, "justshyp_sync"); }
-    if (["meta_ads", "google_ads", "ga4"].includes(p.id) && result.ok && result.status === "connected") { await q("update integrations set last_sync_at=null where org_id=$1 and platform=$2", [req.org.id, p.id]); const { enqueue } = await import("../jobs/worker.js"); await enqueue(req.org.id, p.id + "_sync"); }
+    if (["meta_ads", "google_ads", "ga4", "razorpay"].includes(p.id) && result.ok && result.status === "connected") { await q("update integrations set last_sync_at=null where org_id=$1 and platform=$2", [req.org.id, p.id]); const { enqueue } = await import("../jobs/worker.js"); await enqueue(req.org.id, p.id + "_sync"); }
     const fresh = await one("select * from integrations where id=$1", [row.id]);
     return { ...result, integration: present(fresh, p, { admin: true }) };
   });
@@ -128,11 +128,33 @@ export default async function integrationRoutes(app) {
     catch (e) { throw new HttpError(502, e.message); }
   });
 
+  // Razorpay: payments, fees, refunds and settlements for the connection page
+  app.get("/api/integrations/razorpay/summary", { preHandler: requireAuth }, async req => {
+    requireOrg(req);
+    const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30, org = req.org.id;
+    const W = `(created_at at time zone 'Asia/Kolkata')::date > (now() at time zone 'Asia/Kolkata')::date - $2::int`;
+    const [tot, byMethod, setl, setlTot, recon] = await Promise.all([
+      one(`select count(*) filter (where status in ('captured','refunded'))::int as captured_n, count(*) filter (where status = 'failed')::int as failed_n,
+             coalesce(sum(amount) filter (where status in ('captured','refunded')), 0)::float8 as captured, coalesce(sum(fee) filter (where status in ('captured','refunded')), 0)::float8 as fees,
+             coalesce(sum(tax) filter (where status in ('captured','refunded')), 0)::float8 as tax, coalesce(sum(amount_refunded), 0)::float8 as refunded
+           from razorpay_payments where org_id=$1 and ${W}`, [org, days]),
+      many(`select coalesce(method, 'other') as method, count(*)::int as n, sum(amount)::float8 as amount, sum(fee)::float8 as fees
+              from razorpay_payments where org_id=$1 and status in ('captured','refunded') and ${W} group by 1 order by 3 desc`, [org, days]),
+      many(`select id, amount::float8 as amount, fees::float8 as fees, tax::float8 as tax, status, utr, created_at from razorpay_settlements where org_id=$1 order by created_at desc limit 10`, [org]),
+      one(`select coalesce(sum(amount), 0)::float8 as amount, count(*)::int as n from razorpay_settlements where org_id=$1 and ${W}`, [org, days]),
+      one(`select count(*) filter (where o.payment_ref is not null)::int as with_ref, count(p.id)::int as matched,
+             count(*) filter (where o.payment_ref is not null and p.id is null)::int as missing
+           from shopify_orders o left join razorpay_payments p on p.org_id = o.org_id and p.id = o.payment_ref
+          where o.org_id=$1 and o.cancelled_at is null and (o.created_at at time zone 'Asia/Kolkata')::date > (now() at time zone 'Asia/Kolkata')::date - $2::int`, [org, days])
+    ]);
+    return { days, ...tot, byMethod, settlements: setl, settled: setlTot.amount, settlementsN: setlTot.n, recon };
+  });
+
   // Ad and analytics platforms (Meta Ads, Google Ads, GA4): pull now (also runs every few hours)
   app.post("/api/integrations/:platform/sync", { preHandler: requireAuth }, async req => {
     requireOrg(req); canEdit(req);
     const platform = req.params.platform;
-    if (!["meta_ads", "google_ads", "ga4"].includes(platform)) throw new HttpError(404, "Unknown platform.");
+    if (!["meta_ads", "google_ads", "ga4", "razorpay"].includes(platform)) throw new HttpError(404, "Unknown platform.");
     const row = await one("select id from integrations where org_id=$1 and platform=$2", [req.org.id, platform]);
     if (!row) throw new HttpError(400, "Connect it first.");
     const r = await (await import("../marketing/sync.js")).runAdSync(platform, req.org.id);
@@ -263,6 +285,10 @@ export default async function integrationRoutes(app) {
       if (p.webhook === "shopify") {
         topic = h["x-shopify-topic"] || null;
         if (secrets.api_secret) { if (!safeEqual(b64(secrets.api_secret), h["x-shopify-hmac-sha256"] || "")) return reply.status(401).send({ error: "Bad signature." }); verified = true; }
+      } else if (p.webhook === "razorpay") {
+        topic = null;
+        const sig = String(h["x-razorpay-signature"] || "");
+        if (secrets.webhook_secret) { if (!sig || !safeEqual(hmacHex(secrets.webhook_secret, raw), sig)) return reply.status(401).send({ error: "Bad signature." }); verified = true; }
       } else if (p.webhook === "woocommerce") {
         topic = h["x-wc-webhook-topic"] || (raw.startsWith("webhook_id=") ? "ping" : null);
         if (secrets.webhook_secret && h["x-wc-webhook-signature"]) { if (!safeEqual(b64(secrets.webhook_secret), h["x-wc-webhook-signature"])) return reply.status(401).send({ error: "Bad signature." }); verified = true; }
@@ -277,11 +303,17 @@ export default async function integrationRoutes(app) {
       let body = null;
       try { body = raw ? JSON.parse(raw) : null; } catch { /* not JSON */ }
       if (!topic && body && typeof body === "object") topic = body.event || body.topic || body.type || null;
+      if (row.platform === "razorpay" && body?.payload) {   // keep buyers' contact and card details out of the event log
+        for (const k of ["payment", "refund", "order"]) { const e = body.payload[k]?.entity; if (e) for (const f of ["email", "contact", "card", "vpa", "bank_account", "customer_details", "upi"]) delete e[f]; }
+      }
       const ins = await one(`insert into webhook_events (org_id, integration_id, platform, topic, verified, body, body_text) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
         [row.org_id, row.id, row.platform, topic ? String(topic).slice(0, 200) : null, verified, body && typeof body === "object" ? body : null, body && typeof body === "object" ? null : raw.slice(0, MAX_EVENT_TEXT)]);
       await q(`delete from webhook_events where integration_id=$1 and id < (select id from webhook_events where integration_id=$1 order by id desc offset ${KEEP_EVENTS} limit 1)`, [row.id]);
       if (SHIPPING_PLATFORMS.includes(row.platform) && body && typeof body === "object") {
         try { await applyShipmentEvent({ q }, row.org_id, row.platform, body); } catch (e) { req.log.warn({ err: e.message, platform: row.platform }, "shipment webhook not applied"); }
+      }
+      if (row.platform === "razorpay" && verified && body && typeof body === "object") {
+        try { await (await import("../integrations/razorpay.js")).applyRazorpayEvent({ q }, row.org_id, body); } catch (e) { req.log.warn({ err: e.message }, "razorpay webhook not applied"); }
       }
       return { ok: true, id: Number(ins.id) };
     });
