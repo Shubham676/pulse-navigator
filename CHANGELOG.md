@@ -2,6 +2,15 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.13.0 (7 Dec 2026)
+
+- New **Analytics › Marketing ROI** page: marketing spend, sales, sales per ₹1 spent (MER), ROI after product cost, cost per new customer and break-even ROAS, against the period before; daily sales and spend chart; a table by channel (Meta ads, Google ads, Amazon ads, organic social, organic search, email/SMS/WhatsApp, other websites, direct, Amazon organic) with spend, orders, sales, share, ROAS, ROI, new customers and cost per new customer; Meta campaigns with Meta-reported purchases next to the Shopify orders that carry the campaign ID; how many Shopify orders have a known source; and a checklist of what to connect.
+- **Shopify order attribution**: each order now records its UTM tags and referrer and is given a channel. UTM tags saved on the order by the checkout (Razorpay Magic Checkout's utm_* and rzp_3p_utm attributes) come first, then Shopify's last and first visit. Existing orders are re-read once on the next Shopify sync.
+- **Meta Ads** connection (Connections › Ads and analytics): ad account ID and an access token with ads_read. Pulls daily spend, impressions, clicks and Meta-reported purchases and purchase value per campaign: the last 90 days on connecting, then every few hours; **Sync now** on its page. META_API_VERSION (default v26.0).
+- **Google Ads** and **Google Analytics 4** connections: credentials are saved securely; spend and sessions sync come next. Until then Google ad spend can be entered as an expense.
+- Expense categories **Meta ads**, **Google ads** and **Other ads**. Ad spend entered this way is used for ROI; Meta ads expenses are ignored once the Meta Ads connection is pulling spend, so nothing is counted twice.
+- New migration 011 (shopify_orders UTM columns and channel, ad_spend_daily). New API: GET /api/roi?days=, POST /api/integrations/meta_ads/sync.
+
 ## 1.12.0 (3 Dec 2026)
 
 - Connections: new **JustShyp** connection (app.justshyp.com), under Shipping and order management. Paste the API access-token from JustShyp (Settings › Shipping › API docs › Rotate key), or use your JustShyp email and password; "Save and test" checks it against JustShyp's warehouse list.

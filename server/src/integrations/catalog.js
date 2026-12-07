@@ -19,7 +19,7 @@ const oauthApp = [T("client_id", "Client ID"), S("client_secret", "Client secret
 const partner = (id, name, category, color, letters) => ({ id, name, category, color, letters, access: "partner", fields: partnerFields, webhook: "generic",
   note: `${name} gives API access to approved partners. Save your seller details now; until API access is switched on, send ${name} events to the webhook address below.` });
 
-export const CATEGORIES = ["Indian marketplaces", "Quick commerce", "Your own store", "Global marketplaces", "Shipping and order management", "Custom connections"];
+export const CATEGORIES = ["Indian marketplaces", "Quick commerce", "Your own store", "Global marketplaces", "Shipping and order management", "Ads and analytics", "Custom connections"];
 
 export const PLATFORMS = [
   { id: "amazon", name: "Amazon", category: "Indian marketplaces", color: "#FF9900", letters: "a", access: "live", fields: [], webhook: null,
@@ -73,6 +73,15 @@ export const PLATFORMS = [
   partner("unicommerce", "Unicommerce", "Shipping and order management", "#1D4ED8", "U"),
   partner("easyecom", "EasyEcom", "Shipping and order management", "#0F9D58", "EE"),
 
+  { id: "meta_ads", name: "Meta Ads (Facebook, Instagram)", category: "Ads and analytics", color: "#0866FF", letters: "M", access: "api", webhook: null,
+    fields: [T("ad_account_id", "Ad account ID", { placeholder: "act_1234567890" }), S("access_token", "Access token (ads_read)")],
+    note: "Pulls daily spend, clicks and Meta-reported purchases per campaign for Marketing ROI. Ad account ID: Ads Manager, top left. Token: Business Settings › Users › System users › Generate new token, with the ads_read permission and this ad account assigned. A System User token doesn't expire." },
+  { id: "google_ads", name: "Google Ads", category: "Ads and analytics", color: "#4285F4", letters: "G", access: "keys", webhook: null,
+    fields: [T("customer_id", "Customer ID", { placeholder: "123-456-7890" }), T("login_customer_id", "Manager account ID (if you use one)", { required: false }), S("developer_token", "Developer token"), T("client_id", "OAuth client ID"), S("client_secret", "OAuth client secret"), S("refresh_token", "Refresh token")],
+    note: "Saved securely now; the spend sync turns on once Google approves your developer token (Google Ads › Tools › API Center). Until then, add Google ad spend under Profit and loss › Your expenses, category Google ads." },
+  { id: "ga4", name: "Google Analytics 4", category: "Ads and analytics", color: "#E37400", letters: "GA", access: "keys", webhook: null,
+    fields: [T("property_id", "GA4 property ID", { placeholder: "123456789" }), S("service_account_json", "Service account key (JSON)")],
+    note: "For sessions and conversion rate by channel. GA4 › Admin › Property details for the ID; create a service account in Google Cloud, enable the Google Analytics Data API, download its JSON key and add the service account's email as a Viewer in GA4 › Admin › Property access management. Saved securely; sessions sync comes next." },
   { id: "webhook_in", name: "Incoming webhook", category: "Custom connections", color: "#2F6F62", letters: "→", access: "webhook", webhook: "generic", fields: [],
     note: "Any system can send events to Pulse Navigator: POST JSON to the address below. Sign the body with the signing secret (header X-Pulse-Signature: sha256=<hex HMAC>) so Pulse Navigator can verify it." },
   { id: "webhook_out", name: "Outgoing webhook", category: "Custom connections", color: "#2F6F62", letters: "←", access: "api", webhook: null,

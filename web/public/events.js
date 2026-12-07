@@ -118,6 +118,11 @@ document.addEventListener("click", async e => {
     case "introtate": confirmModal("Get a new webhook address?", "The current address and signing secret stop working immediately. Update them wherever you set them up.", "Get new address", async yb => { const r = await act(() => api("POST", `/api/integrations/${d.id}/rotate`), yb, "New address ready"); if (r) { closeModal(); intReset(); render(); } }); break;
     case "velgroup": S.velF = { ...(S.velF || { days: 30, q: "" }), group: d.g || "" }; velLoad(); render(); break;
     case "velrefresh": velLoad(); render(); break;
+    case "metasync": {
+      const r = await act(() => api("POST", "/api/integrations/meta_ads/sync"), b);
+      if (r) { const it = (S.ints?.integrations || []).find(x => x.platform === "meta_ads"); if (it) { it.lastSyncAt = r.lastSyncAt; it.syncMessage = r.message; } toast(r.message); S.roi = null; render(); }
+      break;
+    }
     case "jssync": {
       const r = await act(() => api("POST", "/api/integrations/justshyp/sync"), b);
       if (r) { const it = (S.ints?.integrations || []).find(x => x.platform === "justshyp"); if (it) { it.lastSyncAt = r.lastSyncAt; it.syncMessage = r.message; } toast(r.message); S.velShip = null; render(); }
@@ -148,6 +153,7 @@ addEventListener("keydown", e => { if (e.key === "Escape") { closeModal(); $("dr
 
 document.addEventListener("change", async e => {
   const t = e.target, d = t.dataset;
+  if (t.id === "roiDays") { S.roiDays = Number(t.value) || 30; render(); return; }
   if (t.id === "costKind") { costRead().kind = t.value; render(); return; }
   if (t.id === "upFiles") { uploadFiles(t.files); t.value = ""; return; }
   if (["shpSource", "shpCourier", "shpDays"].includes(t.id)) {

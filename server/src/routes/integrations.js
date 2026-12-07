@@ -104,6 +104,7 @@ export default async function integrationRoutes(app) {
     await audit(req, "integration.save", { platform: p.id });
     const result = await runTest(req, row, p);
     if (p.id === "justshyp" && result.ok) { const { enqueue } = await import("../jobs/worker.js"); await enqueue(req.org.id, "justshyp_sync"); }
+    if (p.id === "meta_ads" && result.ok) { await q("update integrations set last_sync_at=null where org_id=$1 and platform='meta_ads'", [req.org.id]); const { enqueue } = await import("../jobs/worker.js"); await enqueue(req.org.id, "meta_ads_sync"); }
     const fresh = await one("select * from integrations where id=$1", [row.id]);
     return { ...result, integration: present(fresh, p, { admin: true }) };
   });
@@ -120,6 +121,16 @@ export default async function integrationRoutes(app) {
     const fields = { ...row.settings, ...(row.secrets_enc ? decrypt(row.secrets_enc) : {}) };
     try { return { results: await (await TRACKERS[platform]())(fields, awbs) }; }
     catch (e) { throw new HttpError(502, e.message); }
+  });
+
+  // Meta Ads: pull spend now (also runs every few hours)
+  app.post("/api/integrations/meta_ads/sync", { preHandler: requireAuth }, async req => {
+    requireOrg(req); canEdit(req);
+    const row = await one("select id from integrations where org_id=$1 and platform='meta_ads'", [req.org.id]);
+    if (!row) throw new HttpError(400, "Connect Meta Ads first.");
+    const r = await (await import("../marketing/meta-ads-sync.js")).runMetaAdsSync(req.org.id);
+    if (!r.ok) throw new HttpError(502, r.message);
+    return r;
   });
 
   // JustShyp: pull shipments now (also runs every few hours)

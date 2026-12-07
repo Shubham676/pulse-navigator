@@ -6,6 +6,7 @@
 //  2. Older admin-created custom app: a permanent Admin API access token (starts with shpat_).
 import { one, q, tx } from "../db.js";
 import { decrypt, sha256 } from "../lib/crypto.js";
+import { attributeOrder } from "../marketing/attribution.js";
 
 export const API_VERSION = process.env.SHOPIFY_API_VERSION || "2026-10";
 const BASE = process.env.SHOPIFY_BASE_URL || "";          // tests only: e.g. http://127.0.0.1:4567
@@ -103,7 +104,9 @@ const isCod = gateways => gateways.some(g => /cash on delivery|\bcod\b/i.test(g)
 const ORDER_FIELDS = `id name createdAt updatedAt cancelledAt test displayFinancialStatus displayFulfillmentStatus sourceName paymentGatewayNames discountCodes
   customer { id } shippingAddress { city provinceCode zip }
   currentSubtotalPriceSet { shopMoney { amount } } currentTotalPriceSet { shopMoney { amount } } totalShippingPriceSet { shopMoney { amount } }
-  currentTotalTaxSet { shopMoney { amount } } currentTotalDiscountsSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } }`;
+  currentTotalTaxSet { shopMoney { amount } } currentTotalDiscountsSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } }
+  customAttributes { key value }
+  customerJourneySummary { lastVisit { source referrerUrl landingPage utmParameters { source medium campaign content term } } firstVisit { source referrerUrl landingPage utmParameters { source medium campaign content term } } }`;
 const LINE_FIELDS = `pageInfo { hasNextPage endCursor } nodes { id sku name quantity currentQuantity variant { id product { id } }
   originalUnitPriceSet { shopMoney { amount } } discountedTotalSet { shopMoney { amount } } totalDiscountSet { shopMoney { amount } } taxLines { priceSet { shopMoney { amount } } } }`;
 const ORDERS_Q = `query($q: String!, $after: String) { orders(first: 25, after: $after, sortKey: UPDATED_AT, query: $q) {
@@ -126,6 +129,9 @@ async function saveOrder(orgId, o, lines) {
         money(o.currentSubtotalPriceSet), money(o.totalShippingPriceSet), money(o.currentTotalTaxSet), money(o.currentTotalDiscountsSet), money(o.currentTotalPriceSet), money(o.totalRefundedSet),
         (o.discountCodes || []).join(", ") || null, o.shippingAddress?.city || null, o.shippingAddress?.provinceCode || null, o.shippingAddress?.zip || null,
         o.customer?.id ? sha256(`${orgId}:${o.customer.id}`).slice(0, 32) : null]);
+    const a = attributeOrder(o);
+    await c.query("update shopify_orders set utm_source=$3, utm_medium=$4, utm_campaign=$5, utm_content=$6, utm_term=$7, referrer=$8, channel=$9 where org_id=$1 and order_id=$2",
+      [orgId, o.id, a.utm_source, a.utm_medium, a.utm_campaign, a.utm_content, a.utm_term, a.referrer, a.channel]);
     await c.query("delete from shopify_order_lines where org_id=$1 and order_id=$2", [orgId, o.id]);
     for (const l of lines) {
       await c.query(`insert into shopify_order_lines (org_id, line_id, order_id, sku, title, product_id, variant_id, quantity, ordered_qty, unit_price, line_total, discount, tax)

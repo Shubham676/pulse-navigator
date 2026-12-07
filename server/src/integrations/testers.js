@@ -68,6 +68,12 @@ export const TESTERS = {
     await justshypToken(f, { fresh: true });
     return justshypTest(f);
   },
+  async meta_ads(f) {
+    const { metaAccount } = await import("../marketing/meta-ads.js");
+    const a = await metaAccount(f);
+    const status = { 1: "active", 2: "disabled", 3: "unsettled", 7: "pending review", 9: "in grace period", 101: "closed" }[a.account_status] || "status " + a.account_status;
+    return `Connected to ${a.name || "the ad account"} (${a.currency || "currency unknown"}, ${status}). Spend for the last 90 days is being pulled.`;
+  },
   async webhook_out(f, ctx) {
     const u = safeUrl(f.url);
     const body = JSON.stringify({ event: "pulse.test", sentAt: new Date().toISOString(), brand: ctx.orgName, message: "Test event from Pulse Navigator" });

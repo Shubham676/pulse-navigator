@@ -3,7 +3,7 @@ import { z } from "zod";
 import { one } from "../db.js";
 import { requireAuth, requireOrg, canEdit, audit, HttpError } from "../lib/auth.js";
 
-export const EXPENSE_CATEGORIES = ["Salaries and wages", "Rent", "Packaging", "Shipping and courier", "Marketing (other)", "Software and subscriptions", "Utilities", "Professional fees", "Samples and photography", "Other"];
+export const EXPENSE_CATEGORIES = ["Salaries and wages", "Rent", "Packaging", "Shipping and courier", "Meta ads", "Google ads", "Other ads", "Marketing (other)", "Software and subscriptions", "Utilities", "Professional fees", "Samples and photography", "Other"];
 
 const Body = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

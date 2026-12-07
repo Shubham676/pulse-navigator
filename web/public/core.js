@@ -138,7 +138,7 @@ function emptyPage(title, sub) {
 const NAV = {
   copilot: { title: "Copilot", groups: [["", [["copilot", "Chat"]]]] },
   agents: { title: "AI agents", groups: [["", [["agents", "All agents"], ["agents-history", "Run history"]]]] },
-  analytics: { title: "Analytics", groups: [["", [["analytics-home", "Overview"]]], ["Sales", [["analytics-shipped", "Shipped orders"], ["analytics-cancelled", "Cancellations"], ["analytics-returns", "Returns"], ["analytics-coupons", "Coupons"], ["analytics-promotions", "Deals and promotions"], ["analytics-analysis", "Sales analysis"], ["analytics-projection", "Sales projection"], ["analytics-repeat", "Repeat purchase"]]], ["Inventory", [["analytics-inventory", "Inventory dashboard"], ["analytics-invproj", "Inventory projection"], ["analytics-suppressed", "Suppressed listings"], ["analytics-pim", "Product master"]]], ["Business", [["analytics-standard", "Standard report"], ["analytics-weekly", "Weekly comparison"], ["analytics-timesheet", "Time sheet"], ["analytics-pnl", "Profit and loss"]]], ["Own store", [["analytics-shopify", "Shopify store"]]]] },
+  analytics: { title: "Analytics", groups: [["", [["analytics-home", "Overview"]]], ["Sales", [["analytics-shipped", "Shipped orders"], ["analytics-cancelled", "Cancellations"], ["analytics-returns", "Returns"], ["analytics-coupons", "Coupons"], ["analytics-promotions", "Deals and promotions"], ["analytics-analysis", "Sales analysis"], ["analytics-projection", "Sales projection"], ["analytics-repeat", "Repeat purchase"]]], ["Inventory", [["analytics-inventory", "Inventory dashboard"], ["analytics-invproj", "Inventory projection"], ["analytics-suppressed", "Suppressed listings"], ["analytics-pim", "Product master"]]], ["Business", [["analytics-standard", "Standard report"], ["analytics-weekly", "Weekly comparison"], ["analytics-timesheet", "Time sheet"], ["analytics-pnl", "Profit and loss"], ["analytics-roi", "Marketing ROI"]]], ["Own store", [["analytics-shopify", "Shopify store"]]]] },
   orders: { title: "Orders", groups: [["", [["orders", "All orders"]]], ["Shipping partners", [["orders-shipments", "Shipments"], ["orders-metrics", "Metrics"]]]] },
   ads: { title: "Ads", groups: [["", [["ads-overview", "Ads overview"], ["ads-campaigns", "Campaign manager"], ["ads-reports", "Reports"]]], ["Tools", [["ads-tracker", "Performance tracker"], ["ads-dayparting", "Dayparting"], ["ads-bids", "Bid analysis"], ["ads-keywords", "Keyword intelligence"]]]] },
   connections: { title: "Connections", groups: [["", [["connections", "All platforms"], ["connections-events", "Webhook events"]]]] },
@@ -171,7 +171,7 @@ function render() {
 addEventListener("hashchange", () => { render(); $("work").scrollTop = 0; });
 
 async function reload(silent) {
-  try { S.D = await api("GET", "/api/data"); shape(S.D); S.ordD = null; S.ordKey = null; S.shpD = null; S.shpKey = null; S.metD = null; S.metKey = null; render(); }
+  try { S.D = await api("GET", "/api/data"); shape(S.D); S.ordD = null; S.ordKey = null; S.shpD = null; S.shpKey = null; S.metD = null; S.metKey = null; S.roi = null; render(); }
   catch (e) { if (!silent) toast(e.message); }
 }
 

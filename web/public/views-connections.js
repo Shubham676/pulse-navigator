@@ -97,6 +97,7 @@ function connectionPage(id) {
     + (p.note ? `<div class="lcd" style="margin-bottom:14px">${esc(p.note)}</div>` : "")
     + `<div class="grid g2">${card(p.id === "webhook_out" ? "Where to send events" : p.fields.length ? "API connection" : "Connection", form + statusLine + actions + (p.id === "webhook_out" ? secretRow : ""))}${webhookCard}</div>`
     + (p.id === "justshyp" ? justshypSyncCard(it) : "")
+    + (p.id === "meta_ads" ? metaSyncCard(it) : "")
     + (p.id === "velocity" || p.id === "justshyp" ? velocityShipmentsCard(it, p) + velocityTrackCard(it, p) : "");
 }
 const VEL_GROUPS = [["", "All"], ["pending_pickup", "Pickup pending"], ["in_transit", "In transit"], ["out_for_delivery", "Out for delivery"], ["delivered", "Delivered"], ["ndr", "NDR"], ["rto", "RTO"], ["returns", "Returns"], ["cancelled", "Cancelled"], ["late", "Past delivery date"]];
@@ -168,4 +169,11 @@ function justshypSyncCard(it) {
     { right: canEdit() ? `<button type="button" class="btn sm pri" data-act="jssync">Sync now</button>` : "" })}</div>`;
 }
 
+function metaSyncCard(it) {
+  if (!it) return "";
+  const when = it.lastSyncAt ? new Date(it.lastSyncAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null;
+  return `<div style="margin-top:16px">${card("Ad spend sync", `<p class="note" style="margin-top:0">${when ? `Last sync ${esc(when)}${it.syncMessage ? `: ${esc(it.syncMessage)}` : ""}` : "Not synced yet. The first pull (last 90 days) starts a minute or so after connecting."}</p>
+    <p class="note">Pulls daily spend, impressions, clicks and Meta-reported purchases per campaign every few hours. See the results in Analytics › Marketing ROI.</p>`,
+    { right: `${canEdit() ? `<button type="button" class="btn sm pri" data-act="metasync">Sync now</button> ` : ""}<a class="btn sm ghost" href="#analytics-roi">Marketing ROI</a>` })}</div>`;
+}
 function intReset() { S.ints = null; S.intEvents = {}; S.intAllEvents = null; S.velShip = null; S.velTrack = null; }

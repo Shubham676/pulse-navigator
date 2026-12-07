@@ -202,7 +202,7 @@ VIEWS["analytics-timesheet"] = () => {
       ${card("Business time sheet", `<div class="metric"><span>Last 30 days</span><b>${num(m.units)} units · ${inr(m.rev)}</b></div><div class="metric"><span>Same days last year</span><b>${ly.units ? num(ly.units) + " units · " + inr(ly.rev) : "No data for last year yet"}</b></div>${ly.units ? `<div class="metric"><span>Change on last year</span>${delta(m.units, ly.units)}</div>` : ""}<div class="metric"><span>Peak hour</span><b>${sum(HOURLY) ? h12(peak) + " – " + h12((peak + 1) % 24) : "–"}</b></div>`)}</div>`
     + card("Units by hour, last 7 days", heatmap(days.map(d => ({ l: fmtD(d.date), cells: cols.map(h => cell.get(d.ds + "|" + h) || 0) })), cols), { sub: "Darker means more units ordered" });
 };
-const EXP_CATS = ["Salaries and wages", "Rent", "Packaging", "Shipping and courier", "Marketing (other)", "Software and subscriptions", "Utilities", "Professional fees", "Samples and photography", "Other"];
+const EXP_CATS = ["Salaries and wages", "Rent", "Packaging", "Shipping and courier", "Meta ads", "Google ads", "Other ads", "Marketing (other)", "Software and subscriptions", "Utilities", "Professional fees", "Samples and photography", "Other"];
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 // Manual expenses that fall in the last 30 days. A monthly expense counts once, from the month it starts.
 function expensesInWindow() {

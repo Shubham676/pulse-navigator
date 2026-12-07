@@ -23,6 +23,7 @@ import orderRoutes from "./routes/orders.js";
 import shippingRoutes from "./routes/shipping.js";
 import expenseRoutes from "./routes/expenses.js";
 import costRoutes from "./routes/costs.js";
+import roiRoutes from "./routes/roi.js";
 
 const webDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "web", "public");
 
@@ -84,6 +85,7 @@ export async function buildApp({ logger = true } = {}) {
   await app.register(shippingRoutes);
   await app.register(expenseRoutes);
   await app.register(costRoutes);
+  await app.register(roiRoutes);
 
   await app.register(fstatic, { root: webDir, prefix: "/", index: ["index.html"], cacheControl: false });
   app.addHook("onSend", async (req, reply, payload) => {
