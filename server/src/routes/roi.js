@@ -53,7 +53,23 @@ export default async function roiRoutes(app) {
           where org_id=$1 and (category = any($3) or category = 'Marketing (other)') and spent_on <= ${TO} and (monthly or spent_on >= ${W} - $2::int)`, [Object.keys(AD_CATS)]),
       one(`select status, last_sync_at from integrations where org_id=$1 and platform='meta_ads'`, [org])
     ]);
-    const conns = await many(`select platform, status from integrations where org_id=$1 and platform in ('google_ads', 'ga4')`, [org]);
+    const conns = await many(`select platform, status, last_sync_at from integrations where org_id=$1 and platform in ('google_ads', 'ga4')`, [org]);
+    const [gSum, gPrev, gDaily, gCamps, ga] = await Promise.all([
+      P(`select coalesce(sum(spend), 0)::float8 as spend, coalesce(sum(purchase_value), 0)::float8 as value, coalesce(sum(purchases), 0)::float8 as conversions, coalesce(sum(clicks), 0)::int as clicks
+           from ad_spend_daily where org_id=$1 and platform='google' and day between ${W} and ${TO}`),
+      P(`select coalesce(sum(spend), 0)::float8 as spend from ad_spend_daily where org_id=$1 and platform='google' and day between ${W} - $2::int and ${W} - 1`),
+      P(`select day::text as d, sum(spend)::float8 as spend from ad_spend_daily where org_id=$1 and platform='google' and day between ${W} and ${TO} group by 1`),
+      P(`select a.campaign_id as id, max(a.campaign_name) as name, sum(a.spend)::float8 as spend, sum(a.purchases)::float8 as purchases, sum(a.purchase_value)::float8 as value,
+                sum(a.clicks)::int as clicks, coalesce(o.orders, 0)::int as orders, coalesce(o.revenue, 0)::float8 as revenue
+           from ad_spend_daily a
+           left join (select utm_campaign, count(*) as orders, sum(subtotal) as revenue from shopify_orders where org_id=$1 and cancelled_at is null and ${inW("created_at")} group by 1) o on o.utm_campaign = a.campaign_id
+          where a.org_id=$1 and a.platform='google' and a.day between ${W} and ${TO} group by a.campaign_id, o.orders, o.revenue order by 3 desc limit 50`),
+      P(`select coalesce(channel, 'other') as channel, sum(sessions)::int as sessions, sum(users)::int as users, sum(new_users)::int as new_users, sum(purchases)::float8 as purchases, sum(revenue)::float8 as revenue
+           from ga_traffic_daily where org_id=$1 and day between ${W} and ${TO} group by 1`)
+    ]);
+    const gConn = conns.find(c => c.platform === "google_ads"), gaConn = conns.find(c => c.platform === "ga4");
+    const googleApi = !!gConn && (gConn.status === "connected" || gSum[0].spend > 0);
+    const gaBy = Object.fromEntries(ga.map(r => [r.channel, r])), gaOn = ga.length > 0;
     const shopConn = await one(`select status, last_sync_at from connections where org_id=$1 and kind='shopify'`, [org]);
 
     // Manual spend in the window (and previous window). A monthly expense counts days/30 of its amount for each window it covers.
@@ -78,7 +94,7 @@ export default async function roiRoutes(app) {
     const amzRev = amz[0].revenue, amzAd = amzAds[0];
     const spendOf = {
       meta_ads: metaApi ? meta[0].spend : manual.cur.meta_ads || 0,
-      google_ads: manual.cur.google_ads || 0,
+      google_ads: googleApi ? gSum[0].spend : manual.cur.google_ads || 0,
       amazon_ads: amzAd.spend,
       other: manual.cur.other || 0
     };
@@ -87,15 +103,18 @@ export default async function roiRoutes(app) {
       if (key === "amazon_ads") { revenue = amzAd.sales; orders = amzAd.orders; }
       if (key === "marketplace") { revenue = Math.max(0, amzRev - amzAd.sales); orders = Math.max(0, amz[0].orders - amzAd.orders); }
       if (key === "meta_ads" && metaApi) platformValue = meta[0].value;
-      return { key, name, spend: spendOf[key] || 0, revenue, orders, newCustomers: firstBy[key] || 0, platformValue,
-        spendSource: key === "meta_ads" ? (metaApi ? "Meta Ads API" : manual.cur.meta_ads ? "Your expenses" : null) : key === "amazon_ads" ? (amzAd.spend ? "Amazon Ads reports" : null) : spendOf[key] ? "Your expenses" : null };
-    }).filter(r => r.spend || r.revenue || r.orders || ["meta_ads", "google_ads"].includes(r.key));
+      if (key === "google_ads" && googleApi) platformValue = gSum[0].value;
+      const sessions = ["amazon_ads", "marketplace"].includes(key) ? null : gaOn ? gaBy[key]?.sessions || 0 : null;
+      return { key, name, spend: spendOf[key] || 0, revenue, orders, newCustomers: firstBy[key] || 0, platformValue, sessions,
+        spendSource: key === "meta_ads" ? (metaApi ? "Meta Ads API" : manual.cur.meta_ads ? "Your expenses" : null) : key === "google_ads" ? (googleApi ? "Google Ads API" : manual.cur.google_ads ? "Your expenses" : null)
+          : key === "amazon_ads" ? (amzAd.spend ? "Amazon Ads reports" : null) : spendOf[key] ? "Your expenses" : null };
+    }).filter(r => r.spend || r.revenue || r.orders || r.sessions || ["meta_ads", "google_ads"].includes(r.key));
     const unknown = shopBy.unknown;   // orders synced before attribution existed (until the next Shopify sync)
 
     const shopRev = shop.reduce((s, r) => s + r.revenue, 0), shopOrders = shop.reduce((s, r) => s + r.orders, 0);
     const adSpend = Object.values(spendOf).reduce((a, b) => a + b, 0), otherMarketing = manual.cur.unallocated || 0;
     const prevShop = shopPrev.reduce((s, r) => s + r.revenue, 0);
-    const prevSpend = (metaApi ? metaPrev[0].spend : manual.prev.meta_ads || 0) + (manual.prev.google_ads || 0) + amzAdsPrev[0].spend + (manual.prev.other || 0) + (manual.prev.unallocated || 0);
+    const prevSpend = (metaApi ? metaPrev[0].spend : manual.prev.meta_ads || 0) + (googleApi ? gPrev[0].spend : manual.prev.google_ads || 0) + amzAdsPrev[0].spend + (manual.prev.other || 0) + (manual.prev.unallocated || 0);
 
     // daily series
     const map = new Map(); for (let i = days - 1; i >= 0; i--) map.set(dayStr(i), { d: dayStr(i), revenue: 0, spend: 0 });
@@ -104,7 +123,13 @@ export default async function roiRoutes(app) {
     for (const r of amzAdsDaily) if (map.has(r.d)) map.get(r.d).spend += r.spend;
     if (metaApi) for (const r of metaDaily) if (map.has(r.d)) map.get(r.d).spend += r.spend;
     for (const [d, v] of Object.entries(manual.daily)) if (map.has(d)) map.get(d).spend += v;   // manual spend (Meta only when the API isn't connected)
-    if (metaApi) for (const e of expenses) if (e.category === "Meta ads" && !e.monthly && map.has(e.d)) map.get(e.d).spend -= e.amount;
+    if (googleApi) for (const r of gDaily) if (map.has(r.d)) map.get(r.d).spend += r.spend;
+    // ad spend entered as expenses is replaced by the API figures once a platform is connected
+    for (const e of expenses) {
+      if (!((e.category === "Meta ads" && metaApi) || (e.category === "Google ads" && googleApi))) continue;
+      if (e.monthly) { for (const [d, v] of map) if (d >= e.d) v.spend -= e.amount / 30; }
+      else if (map.has(e.d)) map.get(e.d).spend -= e.amount;
+    }
 
     return {
       days, from: wFrom, to: wTo,
@@ -113,9 +138,12 @@ export default async function roiRoutes(app) {
       channels: rows,
       meta: metaApi ? { ...meta[0], connected: true, lastSyncAt: metaConn?.last_sync_at || null } : { connected: !!metaConn, status: metaConn?.status || null },
       metaCampaigns: metaCamps, utmCampaigns: utmCamps,
+      google: googleApi ? { ...gSum[0], connected: true, lastSyncAt: gConn?.last_sync_at || null } : { connected: !!gConn, status: gConn?.status || null },
+      googleCampaigns: gCamps,
+      ga4: { connected: gaConn?.status === "connected", hasData: gaOn, sessions: ga.reduce((a, r) => a + r.sessions, 0), purchases: ga.reduce((a, r) => a + r.purchases, 0), lastSyncAt: gaConn?.last_sync_at || null },
       attribution: { shopOrders, tagged: shopOrders - (shopBy.direct?.orders || 0) - (unknown?.orders || 0), direct: shopBy.direct?.orders || 0, pending: unknown?.orders || 0 },
-      setup: { shopify: shopConn?.status || null, shopifyLastSync: shopConn?.last_sync_at || null, metaAds: metaConn?.status || null, googleAds: conns.find(c => c.platform === "google_ads")?.status || null,
-        ga4: conns.find(c => c.platform === "ga4")?.status || null, amazonAds: amzAd.spend > 0 || amzAdsPrev[0].spend > 0 },
+      setup: { shopify: shopConn?.status || null, shopifyLastSync: shopConn?.last_sync_at || null, metaAds: metaConn?.status || null, googleAds: gConn?.status || null,
+        ga4: gaConn?.status || null, amazonAds: amzAd.spend > 0 || amzAdsPrev[0].spend > 0 },
       daily: [...map.values()]
     };
   });

@@ -2,6 +2,14 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.14.0 (7 Dec 2026)
+
+- **Google Ads** connection now syncs: customer ID, developer token and an OAuth client, then **Sign in with Google** on the connection page (it shows the redirect address to add to the OAuth client). Pulls daily spend, impressions, clicks, conversions and conversion value per campaign: the last 90 days on connecting, then every few hours; **Sync now**. Google Ads API v26 (GOOGLE_ADS_API_VERSION).
+- **Google Analytics 4** connection now syncs: property ID and a service account key. Pulls daily sessions, users, new users, purchases and revenue by channel group, source and medium.
+- **Marketing ROI**: Google Ads spend comes from the API when connected (Google ad spend entered as expenses is then ignored, like Meta); Google says ROAS next to the store ROAS; a **Google Ads campaigns** table matched to Shopify orders by utm_campaign; with GA4 connected, **Sessions** and **Conversion rate** per channel.
+- Meta Ads, Google Ads and GA4 share one sync runner and job schedule (POST /api/integrations/:platform/sync). Connections that are saved but waiting on a step (Google sign-in) show as Saved, not as an error.
+- New migration 012 (ga_traffic_daily). New API: GET /api/integrations/google_ads/oauth/start and /callback.
+
 ## 1.13.0 (7 Dec 2026)
 
 - New **Analytics › Marketing ROI** page: marketing spend, sales, sales per ₹1 spent (MER), ROI after product cost, cost per new customer and break-even ROAS, against the period before; daily sales and spend chart; a table by channel (Meta ads, Google ads, Amazon ads, organic social, organic search, email/SMS/WhatsApp, other websites, direct, Amazon organic) with spend, orders, sales, share, ROAS, ROI, new customers and cost per new customer; Meta campaigns with Meta-reported purchases next to the Shopify orders that carry the campaign ID; how many Shopify orders have a known source; and a checklist of what to connect.

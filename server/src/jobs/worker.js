@@ -3,15 +3,18 @@
 import { q, one, many } from "../db.js";
 import { config } from "../config.js";
 
+async function adSync(platform, job) {
+  const r = await (await import("../marketing/sync.js")).runAdSync(platform, job.org_id);
+  if (!r.ok) throw new Error(r.message);
+  return [r.message];
+}
 const HANDLERS = {
   sp_sync: async (job, log) => (await import("../amazon/spapi.js")).syncSpApi(job.org_id, log),
   ads_sync: async (job, log) => (await import("../amazon/ads.js")).syncAds(job.org_id, log),
   shopify_sync: async (job, log) => (await import("../shopify/client.js")).syncShopify(job.org_id, log),
-  meta_ads_sync: async job => {
-    const r = await (await import("../marketing/meta-ads-sync.js")).runMetaAdsSync(job.org_id);
-    if (!r.ok) throw new Error(r.message);
-    return [r.message];
-  },
+  meta_ads_sync: job => adSync("meta_ads", job),
+  google_ads_sync: job => adSync("google_ads", job),
+  ga4_sync: job => adSync("ga4", job),
   justshyp_sync: async job => {
     const r = await (await import("../integrations/justshyp-sync.js")).runJustShypSync(job.org_id);
     if (!r.ok) throw new Error(r.message);
@@ -60,8 +63,8 @@ async function schedule() {
   const pulls = await many(`select org_id from integrations where platform='justshyp' and status='connected' and (last_sync_at is null or last_sync_at < now() - ($1 || ' hours')::interval)`, [String(config.syncEveryHours)]);
   for (const c of pulls) await enqueue(c.org_id, "justshyp_sync");
   // Ad platforms (Meta Ads): refresh spend every few hours
-  const ads = await many(`select org_id from integrations where platform='meta_ads' and status='connected' and (last_sync_at is null or last_sync_at < now() - ($1 || ' hours')::interval)`, [String(Math.min(config.syncEveryHours, 4))]);
-  for (const c of ads) await enqueue(c.org_id, "meta_ads_sync");
+  const ads = await many(`select org_id, platform from integrations where platform in ('meta_ads','google_ads','ga4') and status='connected' and (last_sync_at is null or last_sync_at < now() - ($1 || ' hours')::interval)`, [String(Math.min(config.syncEveryHours, 4))]);
+  for (const c of ads) await enqueue(c.org_id, c.platform + "_sync");
   // a job left 'running' by a crashed process is released after an hour
   await q("update jobs set state='queued', updated_at=now() where state='running' and updated_at < now() - interval '1 hour'");
 }

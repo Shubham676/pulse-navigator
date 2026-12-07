@@ -74,6 +74,17 @@ export const TESTERS = {
     const status = { 1: "active", 2: "disabled", 3: "unsettled", 7: "pending review", 9: "in grace period", 101: "closed" }[a.account_status] || "status " + a.account_status;
     return `Connected to ${a.name || "the ad account"} (${a.currency || "currency unknown"}, ${status}). Spend for the last 90 days is being pulled.`;
   },
+  async google_ads(f) {
+    const { googleAdsAccount } = await import("../marketing/google.js");
+    if (!f.refresh_token) throw Object.assign(new Error("Saved. Now click Sign in with Google below to give Pulse Navigator read access to Google Ads."), { saved: true });
+    const a = await googleAdsAccount(f);
+    return `Connected to ${a.name || "the Google Ads account"} (${a.currency || "currency unknown"}). Spend for the last 90 days is being pulled.`;
+  },
+  async ga4(f) {
+    const { ga4Check } = await import("../marketing/google.js");
+    const n = await ga4Check(f);
+    return `Connected. ${n.toLocaleString("en-IN")} sessions in the last 7 days. The last 90 days are being pulled.`;
+  },
   async webhook_out(f, ctx) {
     const u = safeUrl(f.url);
     const body = JSON.stringify({ event: "pulse.test", sentAt: new Date().toISOString(), brand: ctx.orgName, message: "Test event from Pulse Navigator" });

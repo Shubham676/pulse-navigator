@@ -118,9 +118,9 @@ document.addEventListener("click", async e => {
     case "introtate": confirmModal("Get a new webhook address?", "The current address and signing secret stop working immediately. Update them wherever you set them up.", "Get new address", async yb => { const r = await act(() => api("POST", `/api/integrations/${d.id}/rotate`), yb, "New address ready"); if (r) { closeModal(); intReset(); render(); } }); break;
     case "velgroup": S.velF = { ...(S.velF || { days: 30, q: "" }), group: d.g || "" }; velLoad(); render(); break;
     case "velrefresh": velLoad(); render(); break;
-    case "metasync": {
-      const r = await act(() => api("POST", "/api/integrations/meta_ads/sync"), b);
-      if (r) { const it = (S.ints?.integrations || []).find(x => x.platform === "meta_ads"); if (it) { it.lastSyncAt = r.lastSyncAt; it.syncMessage = r.message; } toast(r.message); S.roi = null; render(); }
+    case "adsync": {
+      const r = await act(() => api("POST", `/api/integrations/${d.p}/sync`), b);
+      if (r) { const it = (S.ints?.integrations || []).find(x => x.platform === d.p); if (it) { it.lastSyncAt = r.lastSyncAt; it.syncMessage = r.message; } toast(r.message); S.roi = null; render(); }
       break;
     }
     case "jssync": {

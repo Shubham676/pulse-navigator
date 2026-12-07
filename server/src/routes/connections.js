@@ -6,24 +6,13 @@ import { requireAuth, requireOrg, canAdmin, canEdit, HttpError, audit, basePath 
 import { spClient, spCredentials } from "../amazon/spapi.js";
 import { adsClient, adsCredentials, ADS_TOKEN_URL } from "../amazon/ads.js";
 import { exchangeCode } from "../amazon/http.js";
+import { signState, checkState } from "../lib/oauth-state.js";
 import { enqueue, SYNC_JOB } from "../jobs/worker.js";
 import { checkShop, normalizeShop, ShopifyError } from "../shopify/client.js";
 
 const SP_APP_ID = process.env.AMAZON_SP_APP_ID || "";          // set when the public SP-API app is approved
 const SP_CONSENT = process.env.AMAZON_SP_CONSENT_URL || "https://sellercentral.amazon.in/apps/authorize/consent";
 const ADS_CONSENT = process.env.AMAZON_ADS_CONSENT_URL || "https://eu.account.amazon.com/ap/oa";
-
-function signState(orgId, userId, nonce) {
-  const body = `${orgId}.${userId}.${nonce}.${Date.now() + 15 * 6e4}`;
-  return body + "." + hmacHex(config.encKey, body).slice(0, 32);
-}
-function checkState(state, nonce) {
-  const parts = String(state || "").split(".");
-  if (parts.length !== 5) return null;
-  const [orgId, userId, n, exp, sig] = parts;
-  if (!safeEqual(sig, hmacHex(config.encKey, parts.slice(0, 4).join(".")).slice(0, 32)) || n !== nonce || Number(exp) < Date.now()) return null;
-  return { orgId: Number(orgId), userId: Number(userId) };
-}
 
 async function saveConnection(orgId, kind, cfg, secrets) {
   await q(`insert into connections (org_id, kind, config, secret_enc, status, last_error) values ($1,$2,$3,$4,'connected',null)

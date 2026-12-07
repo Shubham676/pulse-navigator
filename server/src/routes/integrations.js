@@ -7,7 +7,8 @@ import { z } from "zod";
 import { one, many, q } from "../db.js";
 import { config } from "../config.js";
 import { encrypt, decrypt, randomToken, hmacHex, safeEqual } from "../lib/crypto.js";
-import { requireAuth, requireOrg, canAdmin, canEdit, HttpError, audit } from "../lib/auth.js";
+import { requireAuth, requireOrg, canAdmin, canEdit, HttpError, audit, basePath } from "../lib/auth.js";
+import { signState, checkState } from "../lib/oauth-state.js";
 import { PLATFORMS, CATEGORIES, byId } from "../integrations/catalog.js";
 import { TESTERS } from "../integrations/testers.js";
 import { SHIPPING_PLATFORMS, applyShipmentEvent, statusGroup } from "../integrations/shipments.js";
@@ -77,6 +78,10 @@ export default async function integrationRoutes(app) {
       return { ok: true, status: "connected", message: msg };
     } catch (e) {
       const msg = String(e.message || e).slice(0, 300);
+      if (e.saved) {   // saved, waiting on a next step (e.g. Sign in with Google)
+        await q("update integrations set status='saved', message=$2, last_test_at=now(), updated_at=now() where id=$1", [row.id, msg]);
+        return { ok: true, status: "saved", message: msg };
+      }
       await q("update integrations set status='error', message=$2, last_test_at=now(), updated_at=now() where id=$1", [row.id, msg]);
       return { ok: false, status: "error", message: msg };
     }
@@ -104,7 +109,7 @@ export default async function integrationRoutes(app) {
     await audit(req, "integration.save", { platform: p.id });
     const result = await runTest(req, row, p);
     if (p.id === "justshyp" && result.ok) { const { enqueue } = await import("../jobs/worker.js"); await enqueue(req.org.id, "justshyp_sync"); }
-    if (p.id === "meta_ads" && result.ok) { await q("update integrations set last_sync_at=null where org_id=$1 and platform='meta_ads'", [req.org.id]); const { enqueue } = await import("../jobs/worker.js"); await enqueue(req.org.id, "meta_ads_sync"); }
+    if (["meta_ads", "google_ads", "ga4"].includes(p.id) && result.ok && result.status === "connected") { await q("update integrations set last_sync_at=null where org_id=$1 and platform=$2", [req.org.id, p.id]); const { enqueue } = await import("../jobs/worker.js"); await enqueue(req.org.id, p.id + "_sync"); }
     const fresh = await one("select * from integrations where id=$1", [row.id]);
     return { ...result, integration: present(fresh, p, { admin: true }) };
   });
@@ -123,14 +128,58 @@ export default async function integrationRoutes(app) {
     catch (e) { throw new HttpError(502, e.message); }
   });
 
-  // Meta Ads: pull spend now (also runs every few hours)
-  app.post("/api/integrations/meta_ads/sync", { preHandler: requireAuth }, async req => {
+  // Ad and analytics platforms (Meta Ads, Google Ads, GA4): pull now (also runs every few hours)
+  app.post("/api/integrations/:platform/sync", { preHandler: requireAuth }, async req => {
     requireOrg(req); canEdit(req);
-    const row = await one("select id from integrations where org_id=$1 and platform='meta_ads'", [req.org.id]);
-    if (!row) throw new HttpError(400, "Connect Meta Ads first.");
-    const r = await (await import("../marketing/meta-ads-sync.js")).runMetaAdsSync(req.org.id);
+    const platform = req.params.platform;
+    if (!["meta_ads", "google_ads", "ga4"].includes(platform)) throw new HttpError(404, "Unknown platform.");
+    const row = await one("select id from integrations where org_id=$1 and platform=$2", [req.org.id, platform]);
+    if (!row) throw new HttpError(400, "Connect it first.");
+    const r = await (await import("../marketing/sync.js")).runAdSync(platform, req.org.id);
     if (!r.ok) throw new HttpError(502, r.message);
     return r;
+  });
+
+  // Google Ads: "Sign in with Google" gets a refresh token with the client ID and secret saved on the connection
+  // The redirect address is the one the user is on (www.dumbledo.com/pulse-navigator through the Cloudflare Worker), so it
+  // matches what the connection page shows; PUBLIC_URL when the request carries no forwarded host.
+  const googleRedirect = req => {
+    const host = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim(), proto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
+    const origin = /^[a-z0-9.-]+(:\d+)?$/i.test(host) && /^https?$/.test(proto) ? `${proto}://${host}${basePath(req)}` : config.publicUrl;
+    return `${origin}/api/integrations/google_ads/oauth/callback`;
+  };
+  app.get("/api/integrations/google_ads/oauth/start", { preHandler: requireAuth }, async (req, reply) => {
+    requireOrg(req); canAdmin(req);
+    const row = await one("select * from integrations where org_id=$1 and platform='google_ads'", [req.org.id]);
+    const f = row ? { ...row.settings, ...(row.secrets_enc ? decrypt(row.secrets_enc) : {}) } : {};
+    if (!f.client_id || !f.client_secret) return reply.redirect(basePath(req) + "/#connections-google_ads");
+    const nonce = randomToken(12), state = signState(req.org.id, req.user.id, nonce);
+    reply.setCookie("pulse_goauth", nonce, { path: basePath(req) + "/api/integrations/google_ads", httpOnly: true, sameSite: "lax", secure: config.isProd, maxAge: 900 });
+    const { ADS_SCOPE } = await import("../marketing/google.js");
+    return reply.redirect(`${process.env.GOOGLE_AUTH_URL || "https://accounts.google.com/o/oauth2/v2/auth"}?${new URLSearchParams({ client_id: f.client_id, redirect_uri: googleRedirect(req), response_type: "code", scope: ADS_SCOPE, access_type: "offline", prompt: "consent", include_granted_scopes: "true", state })}`);
+  });
+  app.get("/api/integrations/google_ads/oauth/callback", async (req, reply) => {
+    const back = (msg) => reply.redirect(basePath(req) + "/#connections-google_ads" + (msg ? "?msg=" + encodeURIComponent(msg) : ""));
+    const s = checkState(req.query.state, req.cookies.pulse_goauth);
+    reply.clearCookie("pulse_goauth", { path: basePath(req) + "/api/integrations/google_ads" });
+    if (!s) return back("The sign-in expired. Try again.");
+    if (req.query.error || !req.query.code) return back("Google sign-in was cancelled.");
+    if (!await one("select 1 from memberships where org_id=$1 and user_id=$2 and role in ('owner','admin')", [s.orgId, s.userId])) return back();
+    const row = await one("select * from integrations where org_id=$1 and platform='google_ads'", [s.orgId]);
+    if (!row) return back();
+    const secrets = row.secrets_enc ? decrypt(row.secrets_enc) : {}, f = { ...row.settings, ...secrets };
+    try {
+      const { exchangeGoogleCode } = await import("../marketing/google.js");
+      const refresh = await exchangeGoogleCode({ client_id: f.client_id, client_secret: f.client_secret, code: String(req.query.code), redirect_uri: googleRedirect(req) });
+      await q("update integrations set secrets_enc=$2, updated_at=now() where id=$1", [row.id, encrypt({ ...secrets, refresh_token: refresh })]);
+      let msg = "Signed in with Google.";
+      try {
+        msg = await TESTERS.google_ads({ ...f, refresh_token: refresh });
+        await q("update integrations set status='connected', message=$2, last_test_at=now(), last_sync_at=null where id=$1", [row.id, msg]);
+        const { enqueue } = await import("../jobs/worker.js"); await enqueue(s.orgId, "google_ads_sync");
+      } catch (e) { msg = "Signed in, but: " + e.message; await q("update integrations set status='error', message=$2, last_test_at=now() where id=$1", [row.id, e.message.slice(0, 500)]); }
+      return back(msg);
+    } catch (e) { return back(e.message); }
   });
 
   // JustShyp: pull shipments now (also runs every few hours)

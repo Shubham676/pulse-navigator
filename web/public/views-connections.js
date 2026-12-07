@@ -97,7 +97,8 @@ function connectionPage(id) {
     + (p.note ? `<div class="lcd" style="margin-bottom:14px">${esc(p.note)}</div>` : "")
     + `<div class="grid g2">${card(p.id === "webhook_out" ? "Where to send events" : p.fields.length ? "API connection" : "Connection", form + statusLine + actions + (p.id === "webhook_out" ? secretRow : ""))}${webhookCard}</div>`
     + (p.id === "justshyp" ? justshypSyncCard(it) : "")
-    + (p.id === "meta_ads" ? metaSyncCard(it) : "")
+    + (p.id === "google_ads" ? googleSignInCard(it) : "")
+    + adSyncCard(p, it)
     + (p.id === "velocity" || p.id === "justshyp" ? velocityShipmentsCard(it, p) + velocityTrackCard(it, p) : "");
 }
 const VEL_GROUPS = [["", "All"], ["pending_pickup", "Pickup pending"], ["in_transit", "In transit"], ["out_for_delivery", "Out for delivery"], ["delivered", "Delivered"], ["ndr", "NDR"], ["rto", "RTO"], ["returns", "Returns"], ["cancelled", "Cancelled"], ["late", "Past delivery date"]];
@@ -169,11 +170,27 @@ function justshypSyncCard(it) {
     { right: canEdit() ? `<button type="button" class="btn sm pri" data-act="jssync">Sync now</button>` : "" })}</div>`;
 }
 
-function metaSyncCard(it) {
-  if (!it) return "";
+const AD_SYNC = {
+  meta_ads: ["Ad spend sync", "Pulls daily spend, impressions, clicks and Meta-reported purchases per campaign every few hours."],
+  google_ads: ["Ad spend sync", "Pulls daily spend, clicks, conversions and conversion value per campaign every few hours."],
+  ga4: ["Traffic sync", "Pulls daily sessions, users and purchases by channel (source and medium) every few hours."]
+};
+function adSyncCard(p, it) {
+  if (!it || !AD_SYNC[p.id]) return "";
+  const [title, what] = AD_SYNC[p.id];
   const when = it.lastSyncAt ? new Date(it.lastSyncAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null;
-  return `<div style="margin-top:16px">${card("Ad spend sync", `<p class="note" style="margin-top:0">${when ? `Last sync ${esc(when)}${it.syncMessage ? `: ${esc(it.syncMessage)}` : ""}` : "Not synced yet. The first pull (last 90 days) starts a minute or so after connecting."}</p>
-    <p class="note">Pulls daily spend, impressions, clicks and Meta-reported purchases per campaign every few hours. See the results in Analytics › Marketing ROI.</p>`,
-    { right: `${canEdit() ? `<button type="button" class="btn sm pri" data-act="metasync">Sync now</button> ` : ""}<a class="btn sm ghost" href="#analytics-roi">Marketing ROI</a>` })}</div>`;
+  return `<div style="margin-top:16px">${card(title, `<p class="note" style="margin-top:0">${when ? `Last sync ${esc(when)}${it.syncMessage ? `: ${esc(it.syncMessage)}` : ""}` : it.status === "connected" ? "Not synced yet. The first pull (last 90 days) starts a minute or so after connecting." : "Starts once the connection works."}</p>
+    <p class="note">${what} See the results in Analytics › Marketing ROI.</p>`,
+    { right: `${canEdit() && it.status === "connected" ? `<button type="button" class="btn sm pri" data-act="adsync" data-p="${p.id}">Sync now</button> ` : ""}<a class="btn sm ghost" href="#analytics-roi">Marketing ROI</a>` })}</div>`;
+}
+function googleSignInCard(it) {
+  const redirect = new URL("api/integrations/google_ads/oauth/callback", location.href.split("#")[0]).href;
+  const signed = it && it.secrets && it.secrets.refresh_token;
+  const msg = (location.hash.match(/[?&]msg=([^&]+)/) || [])[1];
+  return `<div style="margin-top:16px">${card("Sign in with Google", `${msg ? `<div class="lcd" style="margin-bottom:10px">${esc(decodeURIComponent(msg))}</div>` : ""}
+    <p class="note" style="margin-top:0">In your OAuth client (Google Cloud console › APIs &amp; Services › Credentials), add this as an <b>Authorised redirect URI</b>:</p>
+    <div style="display:flex;gap:8px;margin-bottom:10px"><input class="inp" id="gRedirect" readonly value="${esc(redirect)}" style="flex:1" aria-label="Redirect URI"><button type="button" class="btn" data-act="copy" data-copy="gRedirect">Copy</button></div>
+    <p class="note">Save the form above with your client ID, client secret, developer token and customer ID first. Then sign in with a Google account that can see the Google Ads account; Pulse Navigator only asks to read it.</p>
+    ${!it ? `<p class="note">Save the connection first.</p>` : isAdmin() ? `<a class="btn ${signed ? "" : "pri"}" href="api/integrations/google_ads/oauth/start">${signed ? "Sign in again" : "Sign in with Google"}</a>${signed ? ` <span class="pill ok" style="margin-left:8px">Signed in</span>` : ""}` : `<p class="note">An admin needs to sign in.</p>`}`)}</div>`;
 }
 function intReset() { S.ints = null; S.intEvents = {}; S.intAllEvents = null; S.velShip = null; S.velTrack = null; }
