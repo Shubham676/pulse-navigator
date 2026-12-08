@@ -2,6 +2,10 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.15.1 (8 Dec 2026)
+
+- Google Ads: no developer token needed. Google retired developer tokens on 9 September 2026; API access now comes from the Google Cloud project that owns the OAuth client (Explorer access, applied for on the Google Ads API overview page in Cloud console). The developer token field is gone and the header is no longer sent. Updated setup notes.
+
 ## 1.15.0 (7 Dec 2026)
 
 - New **Razorpay** connection (Connections › Payments) for the store's own Razorpay account: key ID and key secret (Account & Settings › API Keys). Pulls every payment with its exact Razorpay fee and GST, refunds and settlements: the last 90 days on connecting, then every few hours; **Sync now**.

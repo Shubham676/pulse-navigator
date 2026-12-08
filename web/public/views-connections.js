@@ -207,7 +207,7 @@ function googleSignInCard(it) {
   return `<div style="margin-top:16px">${card("Sign in with Google", `${msg ? `<div class="lcd" style="margin-bottom:10px">${esc(decodeURIComponent(msg))}</div>` : ""}
     <p class="note" style="margin-top:0">In your OAuth client (Google Cloud console › APIs &amp; Services › Credentials), add this as an <b>Authorised redirect URI</b>:</p>
     <div style="display:flex;gap:8px;margin-bottom:10px"><input class="inp" id="gRedirect" readonly value="${esc(redirect)}" style="flex:1" aria-label="Redirect URI"><button type="button" class="btn" data-act="copy" data-copy="gRedirect">Copy</button></div>
-    <p class="note">Save the form above with your client ID, client secret, developer token and customer ID first. Then sign in with a Google account that can see the Google Ads account; Pulse Navigator only asks to read it.</p>
+    <p class="note">Save the form above with your customer ID, client ID and client secret first. Then sign in with a Google account that can see the Google Ads account; Pulse Navigator only asks to read it.</p>
     ${!it ? `<p class="note">Save the connection first.</p>` : isAdmin() ? `<a class="btn ${signed ? "" : "pri"}" href="api/integrations/google_ads/oauth/start">${signed ? "Sign in again" : "Sign in with Google"}</a>${signed ? ` <span class="pill ok" style="margin-left:8px">Signed in</span>` : ""}` : `<p class="note">An admin needs to sign in.</p>`}`)}</div>`;
 }
 function intReset() { S.ints = null; S.intEvents = {}; S.intAllEvents = null; S.velShip = null; S.velTrack = null; S.rzp = null; }

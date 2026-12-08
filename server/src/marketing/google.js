@@ -1,5 +1,5 @@
 // Google Ads (spend per campaign per day) and Google Analytics 4 (sessions by channel per day).
-// Google Ads: OAuth client ID/secret + refresh token (from "Sign in with Google" in Pulse Navigator), developer token, customer ID.
+// Google Ads: OAuth client ID/secret + refresh token (from "Sign in with Google" in Pulse Navigator) and customer ID; access level comes from the Cloud project.
 // GA4: a service account key (JSON) with Viewer access to the property. API versions: GOOGLE_ADS_API_VERSION (default v26).
 import crypto from "node:crypto";
 import { classify } from "./attribution.js";
@@ -47,11 +47,12 @@ async function adsAccessToken(f) {
   return j.access_token;
 }
 async function gaql(f, query) {
-  if (!f.developer_token) throw new Error("Enter the Google Ads developer token (Google Ads › Tools › API Center).");
+  // Developer tokens were retired on 9 Sep 2026: API access now comes from the Google Cloud project that owns the OAuth client,
+  // and Google will start rejecting the developer-token header, so it is not sent.
   const cid = digits(f.customer_id, "customer ID"), login = f.login_customer_id ? digits(f.login_customer_id, "manager account ID") : null;
   const token = await adsAccessToken(f);
   const batches = await call(`${ADS_URL()}/customers/${cid}/googleAds:searchStream`, { method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${token}`, "developer-token": f.developer_token, ...(login ? { "login-customer-id": login } : {}) },
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...(login ? { "login-customer-id": login } : {}) },
     body: JSON.stringify({ query }) }, "Google Ads");
   return (Array.isArray(batches) ? batches : [batches]).flatMap(b => b?.results || []);
 }

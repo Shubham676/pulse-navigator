@@ -20,7 +20,7 @@ const mock = http.createServer((req, res) => {
     }
     if (u.pathname === "/v26/customers/1234567890/googleAds:searchStream") {
       adsCalls.push({ dev: req.headers["developer-token"], login: req.headers["login-customer-id"], auth: req.headers.authorization, q: JSON.parse(b).query });
-      if (req.headers["developer-token"] !== "devtok") { res.writeHead(403); return res.end(JSON.stringify([{ error: { code: 403, message: "The developer token is not approved.", status: "PERMISSION_DENIED" } }])); }
+      if (req.headers.authorization !== "Bearer ads-at") { res.writeHead(401); return res.end(JSON.stringify([{ error: { code: 401, message: "Request had invalid authentication credentials.", status: "UNAUTHENTICATED" } }])); }
       if (/FROM customer/.test(JSON.parse(b).query)) return res.end(JSON.stringify([{ results: [{ customer: { descriptiveName: "Dumbledo", currencyCode: "INR" } }] }]));
       return res.end(JSON.stringify([{ results: [
         { campaign: { id: "777", name: "Search - Brand" }, segments: { date: today }, metrics: { costMicros: "1500000000", impressions: "4000", clicks: "250", conversions: 6, conversionsValue: 7200 } },
@@ -46,7 +46,7 @@ before(async () => {
 after(async () => { mock.close(); await t.close(); });
 
 test("Google Ads: saved until sign-in, OAuth sign-in stores the refresh token, spend synced per campaign", async () => {
-  let r = await u.req("PUT", "/api/integrations/google_ads", { fields: { customer_id: "123-456-7890", developer_token: "devtok", client_id: "cid.apps.googleusercontent.com", client_secret: "csecret" } });
+  let r = await u.req("PUT", "/api/integrations/google_ads", { fields: { customer_id: "123-456-7890", client_id: "cid.apps.googleusercontent.com", client_secret: "csecret" } });
   assert.equal(r.json().status, "saved", r.body);
   assert.match(r.json().message, /Sign in with Google/);
 
@@ -71,7 +71,7 @@ test("Google Ads: saved until sign-in, OAuth sign-in stores the refresh token, s
   r = await u.req("POST", "/api/integrations/google_ads/sync", {});
   assert.equal(r.statusCode, 200, r.body);
   assert.match(r.json().message, /Dumbledo: 2 campaign-day rows, 2,000 spent/);
-  assert.equal(adsCalls.at(-1).dev, "devtok"); assert.equal(adsCalls.at(-1).auth, "Bearer ads-at"); assert.equal(adsCalls.at(-1).login, undefined);
+  assert.equal(adsCalls.at(-1).dev, undefined, "no developer token sent"); assert.equal(adsCalls.at(-1).auth, "Bearer ads-at"); assert.equal(adsCalls.at(-1).login, undefined);
   assert.match(adsCalls.at(-1).q, /FROM campaign WHERE segments.date BETWEEN/);
 });
 
