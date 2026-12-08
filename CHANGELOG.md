@@ -2,6 +2,12 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.16.0 (8 Dec 2026)
+
+- **Help and support**: a round "?" button at the bottom right of every page opens a chat that answers how-to questions about Pulse Navigator (connecting Amazon, Shopify, Meta, Google Ads, GA4, Razorpay and shipping partners, reading each page, product costs and expenses, ROI terms, wallet and team, troubleshooting). Answers link straight to the right page. It knows which page you're on, which platforms are connected and your role, and suggests questions for the page.
+- Uses the server's AI (DeepSeek or Claude) with a built-in help guide; without an AI key it answers from the guide itself. Free, up to 20 questions a minute. The conversation is kept while the tab is open; the arrow button starts a new one. Full screen on phones; Esc closes it.
+- New API: POST /api/help/chat. The guide lives in server/src/help/guide.js.
+
 ## 1.15.1 (8 Dec 2026)
 
 - Google Ads: no developer token needed. Google retired developer tokens on 9 September 2026; API access now comes from the Google Cloud project that owns the OAuth client (Explorer access, applied for on the Google Ads API overview page in Cloud console). The developer token field is gone and the header is no longer sent. Updated setup notes.

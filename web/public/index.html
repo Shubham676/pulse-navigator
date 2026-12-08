@@ -310,6 +310,38 @@ svg.ch .grid line{stroke:var(--line)}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (max-width:860px){.app{grid-template-columns:70px 1fr}.rail a{width:60px}.side{display:none}.top .hide-s{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Help and support chat */
+.help-fab{position:fixed;right:22px;bottom:22px;z-index:60;width:56px;height:56px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.22);transition:transform .15s ease,box-shadow .15s ease}
+.help-fab:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(0,0,0,.26)}
+.help-fab:focus-visible{outline:3px solid var(--hi);outline-offset:3px}
+.help-fab svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.help-fab.on{transform:rotate(-8deg)}
+.help-panel{position:fixed;right:22px;bottom:90px;z-index:60;width:380px;max-width:calc(100vw - 32px);height:min(580px,calc(100vh - 120px));background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.25);display:flex;flex-direction:column;overflow:hidden}
+.help-panel[hidden]{display:none}
+.help-panel header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 14px 12px 18px;background:var(--accent);color:var(--accent-ink)}
+.help-panel header small{display:block;opacity:.85;font-size:12px;margin-top:2px}
+.help-panel header .iconbtn{color:var(--accent-ink);background:transparent;border-color:transparent}
+.help-panel header .iconbtn svg{stroke:currentColor}
+.help-msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+.hm{max-width:88%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.45;word-wrap:break-word}
+.hm p{margin:0 0 6px}.hm p:last-child{margin:0}
+.hm ul,.hm ol{margin:4px 0 6px;padding-left:20px}.hm li{margin:2px 0}
+.hm code{font-size:12px;background:var(--surface2);padding:1px 4px;border-radius:4px;word-break:break-all}
+.hm a{color:var(--accent);font-weight:600}
+.hm.bot{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:4px}
+.hm.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px}
+.hm.typing{display:flex;gap:4px;padding:12px 14px}
+.hm.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:helpdot 1s infinite ease-in-out}
+.hm.typing i:nth-child(2){animation-delay:.15s}.hm.typing i:nth-child(3){animation-delay:.3s}
+@keyframes helpdot{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+.help-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.help-chips .chip{font-size:12.5px;text-align:left}
+.help-form{display:flex;gap:8px;align-items:flex-end;padding:10px;border-top:1px solid var(--line);background:var(--surface)}
+.help-form textarea{flex:1;resize:none;border:1px solid var(--line2);border-radius:12px;padding:9px 11px;font:inherit;font-size:14px;background:var(--surface);color:var(--ink);max-height:120px}
+.help-form textarea:focus{outline:2px solid var(--accent);outline-offset:0}
+@media (max-width:700px){.help-panel{right:0;bottom:0;width:100vw;max-width:100vw;height:100dvh;border-radius:0}.help-fab{right:16px;bottom:16px}.help-fab.on{display:none}}
+@media (prefers-reduced-motion:reduce){.help-fab,.hm.typing i{transition:none;animation:none}}
 </style>
 </head>
 <body>
@@ -357,5 +389,6 @@ svg.ch .grid line{stroke:var(--line)}
 <script src="views-orders.js"></script>
 <script src="views-shipping.js"></script>
 <script src="events.js"></script>
+<script src="views-help.js"></script>
 </body>
 </html>
