@@ -120,7 +120,7 @@ document.addEventListener("click", async e => {
     case "velrefresh": velLoad(); render(); break;
     case "adsync": {
       const r = await act(() => api("POST", `/api/integrations/${d.p}/sync`), b);
-      if (r) { const it = (S.ints?.integrations || []).find(x => x.platform === d.p); if (it) { it.lastSyncAt = r.lastSyncAt; it.syncMessage = r.message; } toast(r.message); S.roi = null; S.rzp = null; reload(true); }
+      if (r) { const it = (S.ints?.integrations || []).find(x => x.platform === d.p); if (it) { it.lastSyncAt = r.lastSyncAt; it.syncMessage = r.message; } toast(r.message); S.roi = null; S.rzp = null; S.adp = null; reload(true); }
       break;
     }
     case "jssync": {
@@ -130,6 +130,7 @@ document.addEventListener("click", async e => {
     }
     case "velhist": { const r = S.velShip?.shipments?.[Number(d.i)]; if (r) modal(`<button type="button" class="btn sm ghost x" data-act="close" aria-label="Close">✕</button><h3 id="mTitle">AWB ${esc(r.awb)}</h3><p class="note" style="margin-top:0">${esc(r.carrier || "")}${r.order_display_id ? " · Order " + esc(r.order_display_id) : ""}</p><div class="tw"><table><thead><tr><th class="l">When</th><th class="l">Status</th><th class="l">Detail</th></tr></thead><tbody>${(r.history || []).map(h => `<tr><td class="l">${esc(new Date(h.at).toLocaleString("en-IN"))}</td><td class="l">${esc(String(h.status || "").replace(/_/g, " "))}</td><td class="l">${esc(String(h.sub_status || "").replace(/_/g, " "))}</td></tr>`).join("")}</tbody></table></div>`); break; }
     case "veldetail": { const r = S.velTrack?.results?.[Number(d.i)]; if (r) modal(`<h3 style="margin-top:0">AWB ${esc(r.awb)}</h3><pre style="white-space:pre-wrap;font-size:12px;max-height:60vh;overflow:auto">${esc(JSON.stringify(r.raw, null, 2))}</pre><div style="text-align:right"><button class="btn" data-act="close">Close</button></div>`); break; }
+    case "helpopen": window.helpOpen?.(d.q); break;
     case "costjump": $("costs")?.scrollIntoView({ behavior: "smooth" }); break;
     case "costadd": costRead().items.push({ sku: "", qty: 1 }); render(); break;
     case "costrm": { const f = costRead(); f.items.splice(Number(d.i), 1); if (!f.items.length) f.items.push({ sku: "", qty: 1 }); render(); break; }
@@ -154,6 +155,7 @@ addEventListener("keydown", e => { if (e.key === "Escape") { closeModal(); $("dr
 document.addEventListener("change", async e => {
   const t = e.target, d = t.dataset;
   if (t.id === "rzpDays") { S.rzpDays = Number(t.value) || 30; render(); return; }
+  if (t.id === "adpDays") { S.adpDays = Number(t.value) || 30; render(); return; }
   if (t.id === "roiDays") { S.roiDays = Number(t.value) || 30; render(); return; }
   if (t.id === "costKind") { costRead().kind = t.value; render(); return; }
   if (t.id === "upFiles") { uploadFiles(t.files); t.value = ""; return; }

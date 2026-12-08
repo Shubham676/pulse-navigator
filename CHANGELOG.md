@@ -2,6 +2,15 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.17.0 (8 Dec 2026)
+
+- **Ads menu › Meta and Google**: three new pages.
+  - **All ad channels**: Amazon, Meta and Google ads side by side: total spend against the period before, spend per channel and share, spend by day, and a table per channel (impressions, clicks, CTR, CPC, orders, platform-reported sales and ROAS, and ROAS on sales you can see: Amazon ads sales plus Shopify orders carrying Meta or Google UTM tags).
+  - **Meta Ads** and **Google Ads**: spend, impressions and CPM, clicks, CTR, cost per click, purchases or conversions, cost per purchase, platform-reported sales and ROAS, ROAS on your Shopify sales, spend and sales by day, and every campaign with the same numbers plus its Shopify orders (CSV copy). Sync now and a link to the connection; a "connect" prompt when not connected.
+  - Period picker 7 to 90 days.
+- Help assistant knows the new pages.
+- New API: GET /api/ads/platform?platform=meta|google&days=, GET /api/ads/channels?days=.
+
 ## 1.16.0 (8 Dec 2026)
 
 - **Help and support**: a round "?" button at the bottom right of every page opens a chat that answers how-to questions about Pulse Navigator (connecting Amazon, Shopify, Meta, Google Ads, GA4, Razorpay and shipping partners, reading each page, product costs and expenses, ROI terms, wallet and team, troubleshooting). Answers link straight to the right page. It knows which page you're on, which platforms are connected and your role, and suggests questions for the page.

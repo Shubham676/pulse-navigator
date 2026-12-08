@@ -8,7 +8,7 @@ export const PAGES = [
   ["analytics-pim", "Analytics › Product master"], ["analytics-standard", "Analytics › Standard report"], ["analytics-weekly", "Analytics › Weekly comparison"], ["analytics-timesheet", "Analytics › Time sheet"],
   ["analytics-pnl", "Analytics › Profit and loss"], ["analytics-roi", "Analytics › Marketing ROI"], ["analytics-shopify", "Analytics › Shopify store"],
   ["orders", "Orders › All orders"], ["orders-shipments", "Orders › Shipments"], ["orders-metrics", "Orders › Metrics (couriers)"],
-  ["ads-overview", "Ads › Ads overview"], ["ads-campaigns", "Ads › Campaign manager"], ["ads-reports", "Ads › Reports"], ["ads-tracker", "Ads › Performance tracker"], ["ads-dayparting", "Ads › Dayparting"], ["ads-bids", "Ads › Bid analysis"], ["ads-keywords", "Ads › Keyword intelligence"],
+  ["ads-overview", "Ads › Ads overview"], ["ads-campaigns", "Ads › Campaign manager"], ["ads-reports", "Ads › Reports"], ["ads-tracker", "Ads › Performance tracker"], ["ads-dayparting", "Ads › Dayparting"], ["ads-bids", "Ads › Bid analysis"], ["ads-keywords", "Ads › Keyword intelligence"], ["ads-channels", "Ads › All ad channels"], ["ads-meta", "Ads › Meta Ads"], ["ads-google", "Ads › Google Ads"],
   ["connections", "Connections › All platforms"], ["connections-events", "Connections › Webhook events"],
   ["connections-amazon", "Connections › Amazon"], ["connections-shopify", "Connections › Shopify"], ["connections-meta_ads", "Connections › Meta Ads"], ["connections-google_ads", "Connections › Google Ads"],
   ["connections-ga4", "Connections › Google Analytics 4"], ["connections-razorpay", "Connections › Razorpay"], ["connections-velocity", "Connections › Velocity Shipping"], ["connections-justshyp", "Connections › JustShyp"],
@@ -62,6 +62,9 @@ Analytics › Marketing ROI (period 7 days to a year). Marketing spend (Meta Ads
 ## Ads (Amazon)
 Ads › Ads overview (insights and alerts), Campaign manager (pause, enable, change budgets, sent back to Amazon when Amazon Ads is connected), Reports, Performance tracker, Dayparting (results by hour), Bid analysis, Keyword intelligence. Data comes from Amazon Ads (connected) or uploaded Amazon Ads reports.
 
+## Meta Ads and Google Ads pages
+Ads menu › Meta and Google. All ad channels: Amazon, Meta and Google spend side by side (total spend vs the period before, share of spend, spend by day, and per channel impressions, clicks, CTR, CPC, orders, platform-reported sales, ROAS as the platform reports it and ROAS from sales you can see: Amazon ads sales plus Shopify orders carrying Meta or Google UTM tags). Meta Ads and Google Ads pages: spend, impressions (with CPM), clicks, click-through rate, cost per click, purchases or conversions, cost per purchase, platform-reported sales and ROAS, ROAS on your store's Shopify sales, a by-day chart and a campaign table (CSV copy) with the Shopify orders whose utm_campaign is the campaign ID. Period picker: 7 to 90 days. Sync now refreshes from the API. The platform usually reports more sales than your store sees because it counts view-throughs and purchases days after a click; UTM tags on every ad make the store numbers match campaigns.
+
 ## Copilot and AI agents
 Copilot › Chat answers questions about your own data (sales, stock, ads) and remembers facts you save under Account › Copilot memory. It's free to use. AI agents › All agents are paid per run from the wallet: Listing optimizer (₹20), AI listing creator (₹75), Keyword intelligence (₹5), A+ content creator, Lifestyle image creator, Infographic creator, Banner creator (₹15 each), Colour variant creator and Background remover (₹10), Product video creator (₹75). If a run fails the money is refunded. Run history lists past runs. This help chat is for how to use the platform; Copilot is for questions about your business data.
 
@@ -77,7 +80,7 @@ const SECTION_PAGE = { "Getting data in": ["account-data", "Upload reports"], "C
   "Connect Shopify": ["connections-shopify", "Shopify connection"], "Connect Meta Ads": ["connections-meta_ads", "Meta Ads connection"], "Connect Google Ads": ["connections-google_ads", "Google Ads connection"],
   "Connect Google Analytics 4": ["connections-ga4", "GA4 connection"], "Connect Razorpay": ["connections-razorpay", "Razorpay connection"], "Shipping partners (Velocity, JustShyp, Shiprocket, Delhivery)": ["orders-shipments", "Shipments"],
   "Orders": ["orders", "All orders"], "Analytics pages": ["analytics-home", "Analytics overview"], "Profit and loss": ["analytics-pnl", "Profit and loss"], "Marketing ROI": ["analytics-roi", "Marketing ROI"],
-  "Ads (Amazon)": ["ads-overview", "Ads overview"], "Copilot and AI agents": ["agents", "AI agents"], "Wallet, brand and team": ["account-settings", "Brand and team"] };
+  "Ads (Amazon)": ["ads-overview", "Ads overview"], "Meta Ads and Google Ads pages": ["ads-channels", "All ad channels"], "Copilot and AI agents": ["agents", "AI agents"], "Wallet, brand and team": ["account-settings", "Brand and team"] };
 export const sectionLink = title => SECTION_PAGE[title] || null;
 const SECTIONS = GUIDE.split(/\n## /).map(s => s.trim()).filter(Boolean).map(s => { const i = s.indexOf("\n"); return { title: s.slice(0, i).trim(), body: s.slice(i + 1).trim() }; });
 const STOP = new Set("a an the to of in on for and or is it i my me how do does can what where why when which with this that be are you your from at by as get see show".split(" "));
