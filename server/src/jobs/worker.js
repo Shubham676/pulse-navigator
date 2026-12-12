@@ -16,6 +16,7 @@ const HANDLERS = {
   google_ads_sync: job => adSync("google_ads", job),
   ga4_sync: job => adSync("ga4", job),
   razorpay_sync: job => adSync("razorpay", job),
+  competitor_refresh: async job => (await import("../amazon/market.js")).refreshMarket(job.org_id),
   justshyp_sync: async job => {
     const r = await (await import("../integrations/justshyp-sync.js")).runJustShypSync(job.org_id);
     if (!r.ok) throw new Error(r.message);

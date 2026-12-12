@@ -75,8 +75,28 @@ export async function syncGoogleAds(db, orgId, f, { days = 7 } = {}) {
       [orgId, r.segments?.date, String(r.campaign?.id), r.campaign?.name || null, Math.round(s * 100) / 100, Number(r.metrics?.impressions || 0), Number(r.metrics?.clicks || 0),
        Number(r.metrics?.conversions || 0), Number(r.metrics?.conversionsValue || 0), acct.currency || null]);
   }
+  // Search terms (for keyword analysis and negative targeting). Best-effort: Performance Max has no search term view.
+  let terms = 0, termNote = "";
+  try { terms = await syncGoogleSearchTerms(db, orgId, f, since, until); } catch (e) { termNote = ` Search terms not pulled: ${String(e.message || e).slice(0, 120)}`; }
   const cur = acct.currency && acct.currency !== "INR" ? ` (amounts in ${acct.currency})` : "";
-  return `${acct.name || "Google Ads account"}: ${rows.length} campaign-day row${rows.length === 1 ? "" : "s"}, ${Math.round(spend).toLocaleString("en-IN")} spent in the last ${days} days${cur}.`;
+  return `${acct.name || "Google Ads account"}: ${rows.length} campaign-day row${rows.length === 1 ? "" : "s"}, ${Math.round(spend).toLocaleString("en-IN")} spent in the last ${days} days${cur}, ${terms} search term row${terms === 1 ? "" : "s"}.${termNote}`;
+}
+
+export async function syncGoogleSearchTerms(db, orgId, f, since, until) {
+  const rows = await gaql(f, `SELECT segments.date, campaign.id, campaign.name, ad_group.name, search_term_view.search_term, segments.search_term_match_type,
+      metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value
+    FROM search_term_view WHERE segments.date BETWEEN '${since}' AND '${until}' AND metrics.impressions > 0`);
+  for (const r of rows) {
+    const term = String(r.searchTermView?.searchTerm || "").toLowerCase().trim(); if (!term) continue;
+    await db.q(`insert into search_terms_ext (org_id, platform, day, campaign_id, campaign_name, ad_group, search_term, match_type, impressions, clicks, spend, conversions, conv_value)
+      values ($1,'google',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+      on conflict (org_id, platform, day, campaign_id, ad_group, search_term, match_type) do update set campaign_name=excluded.campaign_name, impressions=excluded.impressions,
+        clicks=excluded.clicks, spend=excluded.spend, conversions=excluded.conversions, conv_value=excluded.conv_value`,
+      [orgId, r.segments?.date, String(r.campaign?.id), r.campaign?.name || null, r.adGroup?.name || "", term, String(r.segments?.searchTermMatchType || "").toLowerCase(),
+       Number(r.metrics?.impressions || 0), Number(r.metrics?.clicks || 0), Math.round(Number(r.metrics?.costMicros || 0) / 1e4) / 100,
+       Number(r.metrics?.conversions || 0), Number(r.metrics?.conversionsValue || 0)]);
+  }
+  return rows.length;
 }
 
 // ---------- GA4 (service account) ----------

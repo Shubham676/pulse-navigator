@@ -37,6 +37,17 @@ export function startMockAmazon(sampleDir, port = 0) {
         else if (t === "GET_SALES_AND_TRAFFIC_REPORT") buf = Buffer.from(JSON.stringify({ salesAndTrafficByDate: [{ date: "2026-11-15", salesByDate: { orderedProductSales: { amount: 9000 }, unitsOrdered: 30 }, trafficByDate: { sessions: 420, pageViews: 600, buyBoxPercentage: 97 } }], salesAndTrafficByAsin: [{ childAsin: "B0TEST", sku: "AF-RICE-LG-1", trafficByAsin: { sessions: 300, pageViews: 410, buyBoxPercentage: 99 } }] }));
         res.writeHead(200); return res.end(zlib.gzipSync(buf));
       }
+      // Catalog Items and Product Pricing (competitor analysis)
+      if (u.pathname === "/catalog/2022-04-01/items") {
+        const item = (asin, brand, title, rank) => ({ asin, summaries: [{ itemName: title, brandName: brand }], salesRanks: [{ displayGroupRanks: [{ title: "Grocery", rank }] }], images: [{ images: [{ variant: "MAIN", link: `https://img/${asin}.jpg` }] }] });
+        if (u.searchParams.get("identifiers")) return json(res, 200, { items: u.searchParams.get("identifiers").split(",").map((a, i) => item(a, i % 2 ? "Rival Foods" : "Grain Co", "Rival product " + a, 100 + i)) });
+        const kw = u.searchParams.get("keywords") || "";
+        return json(res, 200, { items: [item("B0RIVAL001", "Grain Co", kw + " by Grain Co", 5), item("B0RIVAL002", "Rival Foods", kw + " by Rival", 9), item("B0TEST", "Annam Foods", kw + " by us", 12), item("B0RIVAL003", "Grain Co", kw + " 2", 20)] });
+      }
+      if ((m = u.pathname.match(/^\/products\/pricing\/v0\/items\/(\w+)\/offers$/))) return json(res, 200, { payload: { ASIN: m[1], Summary: { TotalOfferCount: 3 }, Offers: [
+        { MyOffer: false, IsBuyBoxWinner: true, IsFulfilledByAmazon: true, ListingPrice: { Amount: 280 }, Shipping: { Amount: 0 } },
+        { MyOffer: true, IsBuyBoxWinner: false, IsFulfilledByAmazon: false, ListingPrice: { Amount: 299 }, Shipping: { Amount: 0 } },
+        { MyOffer: false, IsBuyBoxWinner: false, IsFulfilledByAmazon: false, ListingPrice: { Amount: 285 }, Shipping: { Amount: 10 } }] } });
       // Ads API
       if (u.pathname === "/v2/profiles") return json(res, 200, [{ profileId: 111, countryCode: "IN", accountInfo: { name: "Annam Foods", type: "seller" } }]);
       if (u.pathname === "/reporting/reports" && req.method === "POST") {

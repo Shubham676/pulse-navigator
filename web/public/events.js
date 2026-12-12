@@ -64,6 +64,7 @@ document.addEventListener("click", async e => {
   if (d.rept) { S.rep.type = d.rept; render(); return; }
   if (d.reptab) { S.rep.tab = d.reptab; render(); return; }
   if (d.hr !== undefined && b.closest("#modal")) { b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); return; }
+  if (d.act && d.act.startsWith("cmp")) { await window.cmpAct?.(d.act, d, b); return; }
   switch (d.act) {
     case "close": closeModal(); break;
     case "closedrawer": $("drawer").hidden = true; break;
@@ -156,6 +157,10 @@ document.addEventListener("change", async e => {
   const t = e.target, d = t.dataset;
   if (t.id === "rzpDays") { S.rzpDays = Number(t.value) || 30; render(); return; }
   if (t.id === "adpDays") { S.adpDays = Number(t.value) || 30; render(); return; }
+  if (t.id === "cmpDays") { S.cmpDays = Number(t.value) || 30; S.cmpNegPick = null; render(); return; }
+  if (t.id === "cmpMinClicks") { S.cmpMinClicks = Number(t.value) || 10; S.cmpNegPick = null; render(); return; }
+  if (t.id === "cmpKwPlat") { S.cmpKwPlat = t.value; render(); return; }
+  if (d.negpick !== undefined) { const p = S.cmpNegPick || (S.cmpNegPick = new Set()), i = Number(d.negpick); t.checked ? p.add(i) : p.delete(i); render(); return; }
   if (t.id === "roiDays") { S.roiDays = Number(t.value) || 30; render(); return; }
   if (t.id === "costKind") { costRead().kind = t.value; render(); return; }
   if (t.id === "upFiles") { uploadFiles(t.files); t.value = ""; return; }
@@ -197,6 +202,13 @@ document.addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, id = f.id, v = x => ($(x) ? $(x).value.trim() : ""), btn = f.querySelector("button[type=submit]");
   if (id === "authForm") return submitAuth(f);
+  if (id === "cmpKwForm") { S.cmpKwQ = v("cmpKwQ"); render(); return; }
+  if (id === "cmpWatchForm") {
+    const value = v("cmpWValue"); if (value.length < 2) { toast("Enter a brand name or ASIN."); return; }
+    const r = await act(() => api("POST", "/api/competitors/watch", { kind: $("cmpWKind").value, value }), btn);
+    if (r) { toast("Added"); cmpReset(); render(); }
+    return;
+  }
   if (id === "velShipForm") { S.velF = { ...(S.velF || { group: "" }), q: v("velQ"), days: Number($("velDays").value) || 30 }; velLoad(); render(); return; }
   if (id === "velTrackForm") {
     const q = v("velAwbs"); if (!q) { toast("Enter one or more AWB numbers."); return; }

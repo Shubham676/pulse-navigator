@@ -21,6 +21,9 @@ const mock = http.createServer((req, res) => {
     if (u.pathname === "/v26/customers/1234567890/googleAds:searchStream") {
       adsCalls.push({ dev: req.headers["developer-token"], login: req.headers["login-customer-id"], auth: req.headers.authorization, q: JSON.parse(b).query });
       if (req.headers.authorization !== "Bearer ads-at") { res.writeHead(401); return res.end(JSON.stringify([{ error: { code: 401, message: "Request had invalid authentication credentials.", status: "UNAUTHENTICATED" } }])); }
+      if (/FROM search_term_view/.test(JSON.parse(b).query)) return res.end(JSON.stringify([{ results: [
+        { campaign: { id: "777", name: "Search - Brand" }, adGroup: { name: "Diapers" }, searchTermView: { searchTerm: "Cloth Diaper India" }, segments: { date: today, searchTermMatchType: "PHRASE" }, metrics: { costMicros: "600000000", impressions: "900", clicks: "40", conversions: 3, conversionsValue: 3600 } },
+        { campaign: { id: "777", name: "Search - Brand" }, adGroup: { name: "Diapers" }, searchTermView: { searchTerm: "free diaper samples" }, segments: { date: today, searchTermMatchType: "BROAD" }, metrics: { costMicros: "300000000", impressions: "700", clicks: "25", conversions: 0, conversionsValue: 0 } }] }]));
       if (/FROM customer/.test(JSON.parse(b).query)) return res.end(JSON.stringify([{ results: [{ customer: { descriptiveName: "Dumbledo", currencyCode: "INR" } }] }]));
       return res.end(JSON.stringify([{ results: [
         { campaign: { id: "777", name: "Search - Brand" }, segments: { date: today }, metrics: { costMicros: "1500000000", impressions: "4000", clicks: "250", conversions: 6, conversionsValue: 7200 } },
@@ -70,9 +73,12 @@ test("Google Ads: saved until sign-in, OAuth sign-in stores the refresh token, s
 
   r = await u.req("POST", "/api/integrations/google_ads/sync", {});
   assert.equal(r.statusCode, 200, r.body);
-  assert.match(r.json().message, /Dumbledo: 2 campaign-day rows, 2,000 spent/);
+  assert.match(r.json().message, /Dumbledo: 2 campaign-day rows, 2,000 spent.*2 search term rows/);
+  const st = await t.db.many("select search_term, match_type, spend::float, conversions::float from search_terms_ext where platform='google' order by spend desc");
+  assert.deepEqual(st.map(x => [x.search_term, x.match_type, x.spend, x.conversions]), [["cloth diaper india", "phrase", 600, 3], ["free diaper samples", "broad", 300, 0]]);
   assert.equal(adsCalls.at(-1).dev, undefined, "no developer token sent"); assert.equal(adsCalls.at(-1).auth, "Bearer ads-at"); assert.equal(adsCalls.at(-1).login, undefined);
-  assert.match(adsCalls.at(-1).q, /FROM campaign WHERE segments.date BETWEEN/);
+  assert.ok(adsCalls.some(c => /FROM campaign WHERE segments.date BETWEEN/.test(c.q)));
+  assert.match(adsCalls.at(-1).q, /FROM search_term_view/);
 });
 
 test("GA4: service account signs in, sessions by channel synced; ROI shows Google spend, sessions and conversion rate", async () => {

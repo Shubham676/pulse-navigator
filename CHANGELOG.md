@@ -2,6 +2,17 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.18.0 (12 Dec 2026)
+
+- **Ads menu › Competitors**: three new pages.
+  - **Competitor analysis**: where your ad money goes (your brand, generic, competitor brand and competitor product page searches); every competitor ASIN your Amazon ads showed on, with clicks, orders, spend, ACoS, whether Amazon placed you there or you targeted it, and a verdict (target it, negate, costly, winning) with one-click Negate; the brands behind those ASINs; **Brands you watch** (competitor brands, competitor ASINs and your own brand words) with what shoppers searching competitor brands cost you on Amazon and Google; **Page one on Amazon** for your top generic keywords (share of page one by brand and your position); **Who competes on your listings** (buy box owner, other sellers, lowest price).
+  - **Negative targeting**: suggested negatives from Amazon and Google search terms: terms with clicks and no orders (threshold 5 to 30 clicks), terms over twice your target ACoS, words that keep showing up in non-converting searches (phrase negatives) and competitor ASINs (negative product targets). Your brand is never suggested. Add one or many; each goes on the campaigns where the money was spent. Your negatives list with remove, and downloads as an Amazon bulk file and a Google Ads Editor file.
+  - **Keyword analysis**: totals and next-step counts, search types, words per search, 1, 2 and 3 word phrases, every search term with CTR, conversion, CPC, ACoS and next step (harvest as exact, make negative, bid down, bid up), match types, and keyword gaps between Amazon and Google. Platform and period filters.
+- **Google Ads sync** now also pulls search terms (Search campaigns).
+- **Amazon market data** from SP-API (Refresh Amazon data): Catalog Items search for your top keywords, competitor ASIN details (title, brand, best-seller rank) and Product Pricing offers on your own ASINs. Runs as a background job.
+- Help assistant knows the new pages.
+- New API: GET /api/competitors, POST /api/competitors/refresh, POST/DELETE /api/competitors/watch, GET/POST/DELETE /api/competitors/negatives, GET /api/competitors/negatives.csv?platform=amazon|google, GET /api/competitors/keywords. Migration 014_competitors.
+
 ## 1.17.0 (8 Dec 2026)
 
 - **Ads menu › Meta and Google**: three new pages.

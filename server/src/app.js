@@ -26,6 +26,7 @@ import costRoutes from "./routes/costs.js";
 import roiRoutes from "./routes/roi.js";
 import helpRoutes from "./routes/help.js";
 import adsPlatformRoutes from "./routes/ads-platforms.js";
+import competitorRoutes from "./routes/competitors.js";
 
 const webDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "web", "public");
 
@@ -90,6 +91,7 @@ export async function buildApp({ logger = true } = {}) {
   await app.register(roiRoutes);
   await app.register(helpRoutes);
   await app.register(adsPlatformRoutes);
+  await app.register(competitorRoutes);
 
   await app.register(fstatic, { root: webDir, prefix: "/", index: ["index.html"], cacheControl: false });
   app.addHook("onSend", async (req, reply, payload) => {
