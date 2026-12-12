@@ -23,6 +23,8 @@ export const config = {
   // 32-byte key derived from APP_SECRET, used to encrypt marketplace credentials at rest
   encKey: crypto.createHash("sha256").update(appSecret + ":enc").digest(),
   sessionDays: Number(env.SESSION_DAYS || 30),
+  sessionIdleHours: Number(env.SESSION_IDLE_HOURS || 72),
+  allowedOrigins: (env.ALLOWED_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean),
   allowSignup: env.ALLOW_SIGNUP !== "false",
   maxUploadMb: Number(env.MAX_UPLOAD_MB || 40),
 

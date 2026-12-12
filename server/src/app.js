@@ -44,10 +44,21 @@ export async function buildApp({ logger = true } = {}) {
         connectSrc: ["'self'", "https://api.razorpay.com", "https://lumberjack.razorpay.com"],
         frameSrc: ["https://api.razorpay.com", "https://checkout.razorpay.com"],
         formAction: ["'self'"],
+        frameAncestors: ["'none'"],        // no other site can show Pulse inside a frame (clickjacking)
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
         upgradeInsecureRequests: config.isProd ? [] : null
       }
     },
-    crossOriginEmbedderPolicy: false
+    crossOriginEmbedderPolicy: false,
+    frameguard: { action: "deny" },
+    hsts: { maxAge: 63072000, includeSubDomains: true, preload: true },
+    referrerPolicy: { policy: "no-referrer" }
+  });
+  app.addHook("onSend", async (req, reply, payload) => {
+    reply.header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), usb=(), interest-cohort=()");
+    if (req.url.startsWith("/api/")) reply.header("Cache-Control", "no-store");   // signed-in data is never cached by browsers or proxies
+    return payload;
   });
   await app.register(cookie);
   await app.register(rateLimit, { global: true, max: 600, timeWindow: "1 minute" });
@@ -58,6 +69,14 @@ export async function buildApp({ logger = true } = {}) {
   app.addHook("onRequest", async req => {
     if (req.url.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !req.url.startsWith("/api/webhooks/")) {
       if (req.headers["x-pulse"] !== "1") throw new HttpError(403, "Request blocked.", "csrf");
+      // A browser always says which site a request came from; refuse ones from any site but this one.
+      const origin = req.headers.origin;
+      if (origin && origin !== "null") {
+        let host = ""; try { host = new URL(origin).hostname; } catch { throw new HttpError(403, "Request blocked.", "origin"); }
+        const own = [req.headers["x-forwarded-host"], req.headers.host].filter(Boolean).map(h => String(h).split(",")[0].trim().replace(/:\d+$/, ""));
+        const allowed = [config.publicUrl, ...config.allowedOrigins].map(u => { try { return new URL(u).hostname; } catch { return ""; } });
+        if (!own.includes(host) && !allowed.includes(host)) throw new HttpError(403, "Request blocked.", "origin");
+      } else if (origin === "null") throw new HttpError(403, "Request blocked.", "origin");
     }
   });
 

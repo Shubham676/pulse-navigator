@@ -65,6 +65,8 @@ document.addEventListener("click", async e => {
   if (d.reptab) { S.rep.tab = d.reptab; render(); return; }
   if (d.hr !== undefined && b.closest("#modal")) { b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); return; }
   if (d.act && d.act.startsWith("cmp")) { await window.cmpAct?.(d.act, d, b); return; }
+  if (d.act && d.act.startsWith("sec")) { await window.secAct?.(d.act, d, b); return; }
+  if (d.act === "authback") { e.preventDefault(); S.ticket = null; showAuth("login", { invite: !!S.invite }); return; }
   switch (d.act) {
     case "close": closeModal(); break;
     case "closedrawer": $("drawer").hidden = true; break;
@@ -202,6 +204,7 @@ document.addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, id = f.id, v = x => ($(x) ? $(x).value.trim() : ""), btn = f.querySelector("button[type=submit]");
   if (id === "authForm") return submitAuth(f);
+  if (id && id.startsWith("sec")) return window.secSubmit?.(id, btn);
   if (id === "cmpKwForm") { S.cmpKwQ = v("cmpKwQ"); render(); return; }
   if (id === "cmpWatchForm") {
     const value = v("cmpWValue"); if (value.length < 2) { toast("Enter a brand name or ASIN."); return; }

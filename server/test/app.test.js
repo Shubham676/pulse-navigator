@@ -93,7 +93,7 @@ test("campaign changes are logged; viewers cannot change them; other brands cann
   assert.equal(r.statusCode, 404);
   // invite as viewer
   const inv = (await u.req("POST", "/api/team/invite", { email: "viewer@example.com", role: "viewer" })).json().link.split("invite=")[1];
-  const acc = await t.app.inject({ method: "POST", url: "/api/invites/accept", headers: { "content-type": "application/json", "x-pulse": "1" }, payload: { token: inv, name: "Viewer", password: "viewer-password-1" } });
+  const acc = await t.app.inject({ method: "POST", url: "/api/invites/accept", headers: { "content-type": "application/json", "x-pulse": "1" }, payload: { token: inv, name: "Viewer", password: "quiet-river-lamp-7" } });
   assert.equal(acc.statusCode, 200);
   const cookie = acc.headers["set-cookie"].split(";")[0];
   r = await t.app.inject({ method: "POST", url: `/api/ads/campaigns/${encodeURIComponent(c.id)}`, headers: { "content-type": "application/json", "x-pulse": "1", cookie }, payload: { status: "Live" } });

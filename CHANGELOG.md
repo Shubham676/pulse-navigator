@@ -2,6 +2,41 @@
 
 Newest first. The version and date also show at the bottom of the app's side menu.
 
+## 1.19.0 (12 Dec 2026)
+
+- **Account › Security** (new page).
+  - **Two-step verification**: password plus a 6-digit authenticator-app code (RFC 6238 TOTP), with 8 one-time recovery codes. Codes can't be reused. The authenticator secret is stored with AES-256-GCM encryption, and recovery codes are stored hashed. Turning it on signs out every other device.
+  - **Password change**: signs out other devices.
+  - **Signed-in devices**: sign out one device or all others.
+  - **Recent sign-in activity**: shows wrong passwords, wrong codes and lock-outs.
+  - **Tips for spotting fake sign-in pages.**
+- **Sign-in**
+  - A code step for accounts that use two-step verification.
+  - An anti-phishing note on the sign-in page (the only real address, and that Pulse never asks for codes).
+  - Accounts lock for 15 minutes after 5 wrong passwords.
+  - Every attempt is logged.
+- **Passwords**: at least 12 characters. Common passwords are refused, and so are passwords built from your email name or the app name. Hashing cost raised (bcrypt cost 12).
+- **Sessions**
+  - Signed out after 72 hours of no use (`SESSION_IDLE_HOURS`).
+  - Each session records its device, IP address and whether two-step was used.
+  - Expired sessions are cleaned up.
+  - Inviting someone who already has an account now goes through their normal sign-in, so two-step can't be skipped.
+- **Security headers**
+  - No site can show Pulse inside a frame (`frame-ancestors 'none'` and `X-Frame-Options: DENY`), which blocks clickjacking.
+  - `object-src 'none'`, `base-uri 'self'`.
+  - HSTS for 2 years with preload.
+  - `Permissions-Policy` turns off camera, microphone and location.
+  - API responses are never cached (`Cache-Control: no-store`).
+- **Cross-site protection**: changes are refused when the browser says the request came from another website. This is on top of the existing `x-pulse` header check. Extra allowed origins can be set with `ALLOWED_ORIGINS`.
+- New API endpoints:
+  - POST /api/auth/2fa
+  - GET /api/account/security
+  - POST /api/account/2fa/setup, /enable, /disable, /recovery
+  - POST /api/account/password
+  - DELETE /api/account/sessions/:id
+  - POST /api/account/sessions/others
+- Migration 015_security.
+
 ## 1.18.0 (12 Dec 2026)
 
 - **Ads menu › Competitors**: three new pages.

@@ -142,7 +142,7 @@ const NAV = {
   orders: { title: "Orders", groups: [["", [["orders", "All orders"]]], ["Shipping partners", [["orders-shipments", "Shipments"], ["orders-metrics", "Metrics"]]]] },
   ads: { title: "Ads", groups: [["", [["ads-overview", "Ads overview"], ["ads-campaigns", "Campaign manager"], ["ads-reports", "Reports"]]], ["Tools", [["ads-tracker", "Performance tracker"], ["ads-dayparting", "Dayparting"], ["ads-bids", "Bid analysis"], ["ads-keywords", "Keyword intelligence"]]], ["Competitors", [["ads-competitors", "Competitor analysis"], ["ads-negatives", "Negative targeting"], ["ads-kwanalysis", "Keyword analysis"]]], ["Meta and Google", [["ads-channels", "All ad channels"], ["ads-meta", "Meta Ads"], ["ads-google", "Google Ads"]]]] },
   connections: { title: "Connections", groups: [["", [["connections", "All platforms"], ["connections-events", "Webhook events"]]]] },
-  account: { title: "Data and account", groups: [["", [["account-data", "Upload reports"], ["account-wallet", "Wallet and invoices"], ["account-memory", "Copilot memory"], ["account-settings", "Brand and team"]]]] }
+  account: { title: "Data and account", groups: [["", [["account-data", "Upload reports"], ["account-wallet", "Wallet and invoices"], ["account-memory", "Copilot memory"], ["account-settings", "Brand and team"], ["account-security", "Security"]]]] }
 };
 const VIEWS = {};
 const OLD_PAGES = { "analytics-orders": "orders" };   // pages that moved
@@ -180,9 +180,11 @@ function showAuth(mode, extra = {}) {
   $("appRoot").hidden = true; $("boot").hidden = true; const a = $("auth"); a.hidden = false;
   const inviteNote = extra.invite ? `<p>You've been invited to a brand on Pulse Navigator. ${mode === "invite-new" ? "Create your account to join." : "Sign in to accept."}</p>` : "";
   const f = (id, label, type = "text", ac = "") => `<label class="f">${label}<input class="inp" id="${id}" type="${type}" autocomplete="${ac}" required></label>`;
-  const body = mode === "signup" ? `<h1>Create your Pulse Navigator account</h1><p>Free to start. You can add your team later.</p>${f("auName", "Your name", "text", "name")}${f("auBrand", "Brand name")}${f("auEmail", "Work email", "email", "email")}${f("auPw", "Password (10+ characters)", "password", "new-password")}<p class="err" id="auErr"></p><button class="btn pri" type="submit">Create account</button><p>Already have an account? <a href="#" data-auth="login">Sign in</a></p>`
-    : mode === "invite-new" ? `<h1>Join your team</h1>${inviteNote}${f("auName", "Your name", "text", "name")}${f("auPw", "Choose a password (10+ characters)", "password", "new-password")}<p class="err" id="auErr"></p><button class="btn pri" type="submit">Join</button><p>Already have an account? <a href="#" data-auth="invite-login">Sign in</a></p>`
-      : `<h1>Sign in to Pulse Navigator</h1>${inviteNote}${f("auEmail", "Email", "email", "email")}${f("auPw", "Password", "password", "current-password")}<p class="err" id="auErr"></p><button class="btn pri" type="submit">Sign in</button>${extra.invite ? "" : `<p>New to Pulse Navigator? <a href="#" data-auth="signup">Create an account</a></p>`}`;
+  const safe = `<p class="note" style="margin:14px 0 0;font-size:12.5px">Only sign in at <b>www.dumbledo.com/pulse-navigator</b>: check the address bar first. Pulse Navigator never asks for your password or codes by phone, email or WhatsApp.</p>`;
+  const body = mode === "code" ? `<h1>Enter your sign-in code</h1><p>Open your authenticator app and type the 6-digit code for Pulse Navigator. Lost your phone? Use one of your recovery codes.</p><label class="f">Code<input class="inp" id="auCode" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></label><p class="err" id="auErr"></p><button class="btn pri" type="submit">Verify</button><p class="note" style="margin-top:10px"><a href="#" data-act="authback">Back to sign in</a></p>${safe}`
+    : mode === "signup" ? `<h1>Create your Pulse Navigator account</h1><p>Free to start. You can add your team later.</p>${f("auName", "Your name", "text", "name")}${f("auBrand", "Brand name")}${f("auEmail", "Work email", "email", "email")}${f("auPw", "Password (12+ characters)", "password", "new-password")}<p class="err" id="auErr"></p><button class="btn pri" type="submit">Create account</button><p>Already have an account? <a href="#" data-auth="login">Sign in</a></p>`
+    : mode === "invite-new" ? `<h1>Join your team</h1>${inviteNote}${f("auName", "Your name", "text", "name")}${f("auPw", "Choose a password (12+ characters)", "password", "new-password")}<p class="err" id="auErr"></p><button class="btn pri" type="submit">Join</button><p>Already have an account? <a href="#" data-auth="invite-login">Sign in</a></p>`
+      : `<h1>Sign in to Pulse Navigator</h1>${inviteNote}${f("auEmail", "Email", "email", "email")}${f("auPw", "Password", "password", "current-password")}<p class="err" id="auErr"></p><button class="btn pri" type="submit">Sign in</button>${extra.invite ? "" : `<p>New to Pulse Navigator? <a href="#" data-auth="signup">Create an account</a></p>`}${safe}`;
   a.innerHTML = `<form class="authcard" id="authForm" data-mode="${mode}" novalidate><div class="logo" aria-hidden="true" style="width:40px;height:40px;border-radius:12px;background:var(--accent);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></div>${body}</form>`;
   const first = a.querySelector("input"); if (first) first.focus();
 }
@@ -193,14 +195,19 @@ async function submitAuth(form) {
     const invite = S.invite;
     if (mode === "signup") await api("POST", "/api/auth/signup", { name: v("auName"), brand: v("auBrand"), email: v("auEmail"), password: $("auPw").value });
     else if (mode === "invite-new") await api("POST", "/api/invites/accept", { token: invite, name: v("auName"), password: $("auPw").value });
-    else {
-      await api("POST", "/api/auth/login", { email: v("auEmail"), password: $("auPw").value });
-      if (invite) await api("POST", "/api/invites/accept", { token: invite, password: $("auPw").value });
+    else if (mode === "code") {
+      const r = await api("POST", "/api/auth/2fa", { ticket: S.ticket, code: v("auCode") });
+      S.ticket = null;
+      if (r.recoveryLeft != null) setTimeout(() => toast(`Recovery code used. ${r.recoveryLeft} left; make new ones under Account › Security.`), 1500);
+    } else {
+      const r = await api("POST", "/api/auth/login", { email: v("auEmail"), password: $("auPw").value });
+      if (r.twoStep) { S.ticket = r.ticket; showAuth("code", { invite: !!invite }); return; }
     }
-    S.invite = null; history.replaceState(null, "", location.pathname + "#analytics-home");
+    if (!invite) history.replaceState(null, "", location.pathname + "#analytics-home");
     await boot();
   } catch (e) {
     if (e.code === "needs_account") { showAuth("invite-new", { invite: true }); return; }
+    if (e.code === "ticket") { S.ticket = null; showAuth("login", { invite: !!S.invite }); setTimeout(() => { const x = $("auErr"); if (x) x.textContent = e.message; }); return; }
     err.textContent = e.message; busy(btn, false);
   }
 }
