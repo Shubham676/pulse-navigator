@@ -59,10 +59,7 @@ export const TESTERS = {
     if (!f.api_key && !(f.username && f.password)) throw new Error("Enter the API username and password, or an API key.");
     const { velocityToken, velocityTrack } = await import("./velocity.js");
     await velocityToken(f, { fresh: true });
-    // Checks the token on a real API call. The made-up AWB is rejected as unknown (400/404/422),
-    // which still proves Velocity accepted the credentials; only 401/403 mean they are wrong.
-    try { await velocityTrack(f, ["PULSETEST0000"]); }
-    catch (e) { if (e.auth || ![400, 404, 422].includes(e.status)) throw e; }
+    await velocityTrack(f, ["PULSETEST0000"]);   // checks the token works on a real API call
     return f.api_key ? "Velocity accepted the API key." : "Velocity accepted the API username and password.";
   },
   async justshyp(f) {
