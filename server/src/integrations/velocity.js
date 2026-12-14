@@ -14,7 +14,10 @@ async function post(path, body, token) {
   const text = await res.text(); let json = {};
   try { json = JSON.parse(text); } catch { /* not JSON */ }
   if (res.status === 401 || res.status === 403) throw Object.assign(new Error(`Velocity refused the credentials (${res.status}). Check the API username and password, or the API key.`), { auth: true });
-  if (res.status >= 300) throw new Error(`Velocity answered with an error (${res.status})${json.message ? `: ${json.message}` : ""}.`);
+  if (res.status >= 300) {
+    const why = json.message || json.error || (Array.isArray(json.errors) ? json.errors.join(", ") : "");
+    throw Object.assign(new Error(`Velocity answered with an error (${res.status})${why ? `: ${why}` : ""}.`), { status: res.status });
+  }
   return json;
 }
 
