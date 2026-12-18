@@ -5,10 +5,16 @@ Newest first. The version and date also show at the bottom of the app's side men
 ## 1.20.0 (18 Dec 2026)
 
 - **Custom dates** wherever a page has a period.
-  - **Overview, Shipped orders, Cancellations, Returns, Sales analysis and Shopify store**: a new **Custom** button next to D / W / M / Q, with From and To dates (up to 400 days back). Figures are compared with the same number of days just before. The state charts and the business/fulfilment split still use the nearest preset ending today, and say so.
-  - **Standard report**: a period picker (7, 30, 60 or 90 days, or custom dates).
+  - **Overview, Shipped orders, Cancellations, Returns, Sales analysis and Shopify store**: a new **Custom** button next to D / W / M / Q, with From and To dates (up to 400 days back). Figures are compared with the same number of days just before. Revenue by state, the consumer/business and fulfilment split, the trend chart and the weekly summary all follow the chosen dates.
+  - **Analytics**
+    - **Profit and loss**: 7, 30, 60, 90 days, a year, or custom dates. Amazon fees, Razorpay fees, ad spend, product cost and your expenses all cover the chosen period. A monthly expense counts once per 30 days.
+    - **Time sheet**: the hourly trend, heatmap (up to 14 days) and last-year comparison follow the period.
+    - **Sales projection**: the past window the projection is based on can be custom dates.
+    - **Weekly comparison**: 4, 6 or 12 weeks, or the weeks in a custom range.
+    - **Standard report**: 7, 30, 60 or 90 days, or custom dates.
+    - **Coupons and Deals**: show what was running in a period (all time by default).
   - **Meta Ads, Google Ads, All ad channels, Marketing ROI, Competitor analysis, Negative targeting, Keyword analysis, Shipments, Courier metrics, Velocity/JustShyp shipments and Razorpay**: every period list now has **Custom dates**.
-- **API**: those endpoints accept `from` and `to` (YYYY-MM-DD, Indian calendar days, both included) as well as `days`, and return `from`, `to` and `custom`. A start after the end, a start in the future, an impossible date or a range over the endpoint's limit is refused with a 400. An end date in the future is cut to today.
+- **API**: new `GET /api/data/period?from=&to=` returns, for any range, Amazon transactions, Razorpay fees, Amazon ad spend, orders by hour and by day and hour, revenue by state, and the channel split (Amazon and Shopify together). The period endpoints above accept `from` and `to` (YYYY-MM-DD, Indian calendar days, both included) as well as `days`, and return `from`, `to` and `custom`. A start after the end, a start in the future, an impossible date or a range over the endpoint's limit is refused with a 400. An end date in the future is cut to today.
 
 ## 1.19.0 (12 Dec 2026)
 

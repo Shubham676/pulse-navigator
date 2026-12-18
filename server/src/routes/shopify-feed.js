@@ -4,10 +4,10 @@ import { many } from "../db.js";
 
 const IST = "Asia/Kolkata";
 // One SKU key per variant: its SKU, or SHOP-<variant number> when the variant has no SKU
-const LINE_SKU = `coalesce(nullif(l.sku, ''), case when l.variant_id is not null then 'SHOP-' || regexp_replace(l.variant_id, '\\D', '', 'g') else 'SHOP-' || left(md5(coalesce(l.title, '')), 8) end)`;
+export const LINE_SKU = `coalesce(nullif(l.sku, ''), case when l.variant_id is not null then 'SHOP-' || regexp_replace(l.variant_id, '\\D', '', 'g') else 'SHOP-' || left(md5(coalesce(l.title, '')), 8) end)`;
 const VAR_SKU = `coalesce(nullif(v.sku, ''), 'SHOP-' || regexp_replace(v.variant_id, '\\D', '', 'g'))`;
-const LINES = `shopify_order_lines l join shopify_orders o on o.org_id = l.org_id and o.order_id = l.order_id`;
-const LIVE = "o.cancelled_at is null";
+export const LINES = `shopify_order_lines l join shopify_orders o on o.org_id = l.org_id and o.order_id = l.order_id`;
+export const LIVE = "o.cancelled_at is null";
 
 // Shopify stores Indian states as province codes; Amazon uses names
 export const IN_STATES = { AN: "Andaman and Nicobar Islands", AP: "Andhra Pradesh", AR: "Arunachal Pradesh", AS: "Assam", BR: "Bihar", CH: "Chandigarh", CG: "Chhattisgarh", CT: "Chhattisgarh",

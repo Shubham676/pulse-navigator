@@ -27,7 +27,7 @@ VIEWS["analytics-home"] = () => {
     + `<div class="kpis">${kpi("Revenue", a.rev, b.rev, inr)}${kpi("Orders", a.orders, b.orders)}${kpi("Units", a.units, b.units)}${kpi("Returns", a.ret, b.ret, num, true)}${kpi("Return rate", a.units ? a.ret / a.units : 0, b.units ? b.ret / b.units : 0, v => pct(v), true)}</div>`
     + `<div class="grid g21">${card("Hourly trend", hr >= 1 ? lineChart([{ name: "Units", values: hours.slice(0, hr + 1) }], hours.slice(0, hr + 1).map((_, i) => i + "h"), { fmt: v => v.toFixed(1), label: "Expected units by hour today" }) : `<p class="note">The day has just started.</p>`, { sub: "Today so far, shaped by your last 30 days" })}
       ${card("Top 5 SKUs", top.length ? hbars(top.map(x => ({ l: x.s.name, v: x.rev })), v => inr(v)) : `<p class="note">No sales in this period.</p>`, { sub: "By revenue" })}</div>`
-    + card("Revenue report", barChart(DAILY.slice(-30).map(d => ({ l: fmtD(d.date), v: d.rev })), { fmt: compact, label: "Daily revenue, last 30 days" }), { sub: "Daily revenue, last 30 days" })
+    + card("Revenue report", barChart((W.custom ? a.days : DAILY.slice(-30)).map(d => ({ l: fmtD(d.date), v: d.rev })), { fmt: compact, label: "Daily revenue" }), { sub: W.custom ? "Daily revenue, " + perRange() : "Daily revenue, last 30 days" })
     + healthCards();
 };
 
@@ -39,16 +39,16 @@ VIEWS["analytics-shipped"] = () => {
   const skus = SKUS.map(s => ({ s, ...skuRange(s.sku, n, B) })).filter(x => x.units).sort((x, y) => y.rev - x.rev);
   const adByDay = new Map(S.D.adDaily.map(d => [d.d, d.sales]));
   const share = wk.map((_, i) => { const days = DAILY.slice(-28).filter(d => ((d.date.getDay() + 6) % 7) === i), tot = sum(days.map(d => d.rev)), ad = sum(days.map(d => adByDay.get(d.ds) || 0)); return tot ? Math.min(1, ad / tot) : 0; });
-  const w = [1, 7, 30, 60].find(x => x >= n) || 60, sp = S.D.splits.filter(x => x.days === w), fixed = W.custom ? `, last ${w} day${w > 1 ? "s" : ""}` : "";
+  const w = [1, 7, 30, 60].find(x => x >= n) || 60, PD = W.custom ? pdata(winQS(W)) : null, wait = W.custom && (!PD || PD.error), sp = W.custom ? PD?.splits || [] : S.D.splits.filter(x => x.days === w);
   const ser = W.custom ? a.days : DAILY.slice(-Math.max(n, 7));
-  const geo = geoFor(n);
+  const geo = W.custom ? PD?.geo || [] : geoFor(n), loading = `<p class="note">${PD?.error ? esc(PD.error) : "Loading…"}</p>`;
   return head("Shipped orders", `Orders, units and revenue in the period${W.custom ? " (" + perRange() + ")" : ""}, excluding cancellations.`, periodSeg())
     + `<div class="kpis">${kpi("Orders", a.orders, b.orders)}${kpi("Units", a.units, b.units)}${kpi("Revenue", a.rev, b.rev, inr)}${kpi("Average order value", a.orders ? a.rev / a.orders : 0, b.orders ? b.rev / b.orders : 0, inr)}</div>`
     + `<div class="grid g2">${card("Units sold", lineChart([{ name: "Units", values: ser.map(d => d.units) }], ser.map(d => fmtD(d.date)), { label: "Units sold per day" }))}
       ${card("Average selling price", skus.length ? barChart(skus.slice(0, 8).map(x => ({ l: x.s.sku.length > 12 ? x.s.sku.slice(-12) : x.s.sku, v: x.rev / x.units })), { fmt: v => "₹" + compact(v), label: "Average selling price by SKU" }) : `<p class="note">No sales in this period.</p>`)}</div>`
-    + `<div class="grid g3">${card("Geographical contribution", geo.length ? hbars(geo.slice(0, 9).map(g => ({ l: g.state, v: g.rev })), v => inr(v)) : `<p class="note">No orders in this period.</p>`, { sub: "Revenue by state" + fixed })}
+    + `<div class="grid g3">${card("Geographical contribution", wait ? loading : geo.length ? hbars(geo.slice(0, 9).map(g => ({ l: g.state, v: g.rev })), v => inr(v)) : `<p class="note">No orders in this period.</p>`, { sub: "Revenue by state" })}
       ${card("Ad vs organic sales", S.D.adDaily.length ? hbars(wk.map((d, i) => ({ l: d, v: share[i] })), v => pct(v, 0) + " ad") : need("Upload a campaign report to split ad and organic sales.", "ads"), { sub: "Share of sales from ads by weekday, last 4 weeks" })}
-      ${card("Customers and fulfilment", donut([{ l: "Consumers", v: sum(sp.filter(x => !x.is_business).map(x => x.orders)) }, { l: "Business buyers", v: sum(sp.filter(x => x.is_business).map(x => x.orders)) }], { center: num(sum(sp.map(x => x.orders))), sub: "orders" }) + `<div style="height:12px"></div>` + donut([{ l: "Fulfilled by Amazon", v: sum(sp.filter(x => x.fulfillment === "Amazon").map(x => x.orders)) }, { l: "Self shipped", v: sum(sp.filter(x => x.fulfillment === "Merchant").map(x => x.orders)) }, { l: "Shopify store", v: sum(sp.filter(x => x.fulfillment === "Shopify").map(x => x.orders)) }], { center: "Orders", sub: "by channel and fulfilment" }), { sub: fixed.slice(2) })}</div>`
+      ${card("Customers and fulfilment", wait ? loading : donut([{ l: "Consumers", v: sum(sp.filter(x => !x.is_business).map(x => x.orders)) }, { l: "Business buyers", v: sum(sp.filter(x => x.is_business).map(x => x.orders)) }], { center: num(sum(sp.map(x => x.orders))), sub: "orders" }) + `<div style="height:12px"></div>` + donut([{ l: "Fulfilled by Amazon", v: sum(sp.filter(x => x.fulfillment === "Amazon").map(x => x.orders)) }, { l: "Self shipped", v: sum(sp.filter(x => x.fulfillment === "Merchant").map(x => x.orders)) }, { l: "Shopify store", v: sum(sp.filter(x => x.fulfillment === "Shopify").map(x => x.orders)) }], { center: "Orders", sub: "by channel and fulfilment" }))}</div>`
     + card("SKU-wise performance", table([{ l: "Product", left: true }, "Units", "Revenue", "Avg. selling price", "Return rate", "Cancel rate"], skus.map(x => [prod(x.s), N(x.units), N(x.rev, inr), N(x.rev / x.units, inr), N(x.units ? x.ret / x.units : 0, v => pct(v)), N(x.units + x.canc ? x.canc / (x.units + x.canc) : 0, v => pct(v))]), { name: "sku-performance" }), { right: copyBtn() })
     + card("Order report", table([{ l: "Order ID", left: true }, { l: "Product", left: true }, "Status", "Item price", "Units", "Ordered", { l: "Fulfilment", left: true }, { l: "State", left: true }], orderRows(S.D.orders.slice(0, 200)), { name: "orders" }), { right: copyBtn(), sub: "Latest 200 order lines. Pending orders show no price until Amazon confirms it." });
 };
@@ -84,10 +84,12 @@ VIEWS["analytics-returns"] = () => {
 };
 
 VIEWS["analytics-coupons"] = () => {
-  const C = S.D.coupons;
-  if (!C.length) return head("Coupons", "Budget, clips, redemptions and the sales each coupon brings in.") + need("Upload your coupons export from Seller Central to see coupon results.", "coupons");
+  const C0 = S.D.coupons;
+  if (!C0.length) return head("Coupons", "Budget, clips, redemptions and the sales each coupon brings in.") + need("Upload your coupons export from Seller Central to see coupon results.", "coupons");
+  const PW = ppWin("cpn", 0), ymd = v => v ? String(v).slice(0, 10) : null;
+  const C = C0.filter(c => PW.all || ((!ymd(c.start) || ymd(c.start) <= PW.to) && (!ymd(c.end) || ymd(c.end) >= PW.from)));
   const t = k => sum(C.map(c => c[k])), todayS = ymdIST(Date.now()), act = C.filter(c => !c.end || c.end >= todayS), exp = act.filter(c => c.end && (new Date(c.end) - Date.now()) / 864e5 <= 7);
-  return head("Coupons", "Budget, clips, redemptions and the sales each coupon brings in.")
+  return head("Coupons", `Budget, clips, redemptions and the sales each coupon brings in.${PW.all ? "" : ` Coupons running in the ${PW.custom ? "period " + ppText("cpn", 0) : "last " + PW.n + " days"}; figures are each coupon's totals.`}`, ppSel("cpn", [[0, "All time"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [365, "Last year"]], 0, { label: "Running in", maxDays: DAYS }))
     + `<div class="kpis">${kpi("Active coupons", act.length, null, num, false, `${C.length} in total`)}${kpi("Expiring in 7 days", exp.length, null, num, false, exp.map(c => esc(c.id)).join(", ") || "none")}${kpi("Budget spent", t("spent"), null, inr, false, `of ${inr(t("budget"))}`)}${kpi("Sales generated", t("sales"), null, inr, false, `${num(t("redemptions"))} redemptions`)}${kpi("Clips", t("clips"), null, num, false, t("clips") ? pct(t("redemptions") / t("clips")) + " redeemed" : "")}${kpi("Coupon cost of sales", t("sales") ? t("spent") / t("sales") : 0, null, v => pct(v), false, "spend ÷ sales")}</div>`
     + card("All coupons", table([{ l: "Coupon", left: true }, { l: "Type", left: true }, "Discount", "Clips", "Budget spent", "Redemptions", "Sales", "Redemption rate", "Cost of sales", "Start", "End", "Status"], C.map(c => [{ v: c.name || c.id, h: `<b>${esc(c.name || c.id)}</b><br><small style="color:var(--muted)">${esc(c.id)}</small>`, csv: c.id }, c.type || "–", c.disc == null ? "–" : /percent/i.test(c.type || "") ? c.disc + "%" : "₹" + c.disc, N(c.clips), N(c.spent, inr), N(c.redemptions), N(c.sales, inr), N(c.clips ? c.redemptions / c.clips : null, v => pct(v)), N(c.sales ? c.spent / c.sales : null, v => pct(v)), c.start ? fmtD(c.start) : "–", c.end ? fmtD(c.end) : "–", c.end && c.end < todayS ? pill("Ended", "mut") : c.budget && c.spent / c.budget > .85 ? pill("Near budget", "warn") : pill("Active", "ok")]), { name: "coupons" }), { right: copyBtn() })
     + `<div class="grid g2">${card("Sales per rupee of coupon spend", hbars(C.filter(c => c.spent).sort((a, b) => b.sales / b.spent - a.sales / a.spent).map(c => ({ l: c.name || c.id, v: c.sales / c.spent })), v => v.toFixed(1) + "x"))}
@@ -95,10 +97,12 @@ VIEWS["analytics-coupons"] = () => {
 };
 
 VIEWS["analytics-promotions"] = () => {
-  const DL = S.D.deals;
-  if (!DL.length) return head("Deals and promotions", "Lightning deals and 7-day deals.") + need("Upload your deals export from Seller Central to see deal results.", "deals");
+  const DL0 = S.D.deals;
+  if (!DL0.length) return head("Deals and promotions", "Lightning deals and 7-day deals.") + need("Upload your deals export from Seller Central to see deal results.", "deals");
+  const PW = ppWin("deal", 0), ymd = v => v ? String(v).slice(0, 10) : null;
+  const DL = DL0.filter(x => PW.all || ((!ymd(x.start) || ymd(x.start) <= PW.to) && (!ymd(x.end) || ymd(x.end) >= PW.from)));
   const live = DL.filter(x => x.views || x.units);
-  return head("Deals and promotions", "Amazon lightning and 7-day deals, and Shopify products selling below their MRP (compare-at price) that sold in the last 30 days.")
+  return head("Deals and promotions", `Amazon lightning and 7-day deals, and Shopify products selling below their MRP (compare-at price) that sold in the last 30 days.${PW.all ? "" : ` Showing deals running ${PW.custom ? ppText("deal", 0) : "in the last " + PW.n + " days"}.`}`, ppSel("deal", [[0, "All time"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [365, "Last year"]], 0, { label: "Running in", maxDays: DAYS }))
     + `<div class="kpis">${kpi("Deal revenue", sum(live.map(x => x.rev)), null, inr, false, `${live.length} deals with results`)}${kpi("Units sold", sum(live.map(x => x.units)), null)}${kpi("Conversion", sum(live.map(x => x.views)) ? sum(live.map(x => x.units)) / sum(live.map(x => x.views)) : 0, null, v => pct(v), false, "units ÷ glance views")}</div>`
     + card("Deal analysis", table([{ l: "Deal type", left: true }, { l: "Product", left: true }, "Start", "Glance views", "Units sold", "Revenue", "Conversion", "Status"], DL.map(x => [x.type || "–", prod(skuOf(x.sku)), x.start ? fmtD(x.start) : "–", N(x.views), N(x.units), N(x.rev, inr), N(x.views ? x.units / x.views : null, v => pct(v)), pill(x.status || "–", /running|live|active/i.test(x.status || "") ? "ok" : /upcoming|scheduled/i.test(x.status || "") ? "info" : "mut")]), { name: "deals" }), { right: copyBtn() });
 };
@@ -110,17 +114,17 @@ VIEWS["analytics-analysis"] = () => {
   return head("Sales analysis", `Where, when and what sells, and what comes back${W.custom ? ", " + perRange() : ""}.`, periodSeg())
     + `<div class="grid g3">${card("Units sold by category", hbars([...new Set(SKUS.map(s => s.cat))].map(c => ({ l: c, v: sum(SKUS.filter(s => s.cat === c).map(s => skuRange(s.sku, n, B).units)) })).sort((x, y) => y.v - x.v)), { sub: num(a.units) + " units" })}
       ${card("Day of the week", barChart(wk.map((d, i) => ({ l: d, v: dow[i] })), { h: 200, label: "Units by weekday" }), { sub: W.custom ? perRange() : n < 28 ? "Last 4 weeks" : "" })}
-      ${card("Geographical contribution", hbars(geoFor(n).slice(0, 8).map(g => ({ l: g.state, v: g.orders })), num), { sub: "Orders by state" + (W.custom ? `, last ${[1, 7, 30, 60].find(x => x >= n) || 60} days` : "") })}</div>`
-    + `<div class="grid g21">${card("Trends", lineChart([{ name: "Units", values: DAILY.slice(-60).map(d => d.units) }, { name: "Returned units", values: DAILY.slice(-60).map(d => d.ret), area: false }], DAILY.slice(-60).map(d => fmtD(d.date)), { label: "Units and returns, 60 days" }), { sub: "Last 60 days" })}
+      ${card("Geographical contribution", (g => g ? hbars(g.slice(0, 8).map(x => ({ l: x.state, v: x.orders })), num) : `<p class="note">Loading…</p>`)(W.custom ? pdata(winQS(W))?.geo : geoFor(n)), { sub: "Orders by state" })}</div>`
+    + `<div class="grid g21">${(td => card("Trends", lineChart([{ name: "Units", values: td.map(d => d.units) }, { name: "Returned units", values: td.map(d => d.ret), area: false }], td.map(d => fmtD(d.date)), { label: "Units and returns" }), { sub: W.custom ? perRange() : "Last 60 days" }))(W.custom ? a.days : DAILY.slice(-60))}
       ${card("Top cancelled and returned SKUs", worst.length ? hbars(worst.map(x => ({ l: x.s.name, v: x.canc + x.ret })), num, "var(--c4)") : `<p class="note">None in this period.</p>`)}</div>`
-    + card("Weekly summary", table([{ l: "Week", left: true }, "Orders", "Units", "Revenue", "Returned units", "Cancelled units"], [0, 1, 2, 3, 4, 5].map(w => { const r = range(7, w * 7); return [`${fmtD(r.days[0].date)} – ${fmtD(r.days[6].date)}`, r.orders, r.units, N(r.rev, inr), r.ret, r.canc]; }), { name: "weekly-summary" }), { right: copyBtn() });
+    + card("Weekly summary", table([{ l: "Week", left: true }, "Orders", "Units", "Revenue", "Returned units", "Cancelled units"], Array.from({ length: W.custom ? Math.min(12, Math.ceil(n / 7)) : 6 }, (_, w) => w).map(w => { const r = range(7, W.back + w * 7); return [`${fmtD(r.days[0].date)} – ${fmtD(r.days[6].date)}`, r.orders, r.units, N(r.rev, inr), r.ret, r.canc]; }), { name: "weekly-summary" }), { right: copyBtn() });
 };
 
 VIEWS["analytics-projection"] = () => {
   if (!S.D.daily.length) return emptyPage("Sales projection", "Projected units and revenue per SKU.");
-  const rows = SKUS.map(s => { const r = skuRange(s.sku, S.projFrom), avgU = r.units / S.projFrom, asp = r.units ? r.rev / r.units : s.price || 0; return { s, ...r, avgU, asp, pu: avgU * S.projTo, pr: avgU * S.projTo * asp }; }).filter(r => r.units).sort((a, b) => b.pr - a.pr);
+  const PW = ppWin("proj", 30), rows = SKUS.map(s => { const r = skuRange(s.sku, PW.n, PW.back), avgU = r.units / PW.n, asp = r.units ? r.rev / r.units : s.price || 0; return { s, ...r, avgU, asp, pu: avgU * S.projTo, pr: avgU * S.projTo * asp }; }).filter(r => r.units).sort((a, b) => b.pr - a.pr);
   const opt = (id, v0) => `<select class="sel" id="${id}">${[[7, "One week"], [14, "Two weeks"], [30, "One month"], [60, "Two months"]].map(([v, l]) => `<option value="${v}"${v === v0 ? " selected" : ""}>${l}</option>`).join("")}</select>`;
-  return head("Sales projection", "Projected units and revenue for each SKU, from its average over a past window.", `<label class="f">Based on${opt("projFrom", S.projFrom)}</label><label class="f">Project ahead${opt("projTo", S.projTo)}</label>`)
+  return head("Sales projection", `Projected units and revenue for each SKU, from its average a day over ${PW.custom ? ppText("proj", 30) : "the last " + PW.n + " days"}.`, `<div class="pp-row">${ppSel("proj", [[7, "Last week"], [14, "Last two weeks"], [30, "Last month"], [60, "Last two months"]], 30, { label: "Based on", maxDays: DAYS })}<label class="f">Project ahead${opt("projTo", S.projTo)}</label></div>`)
     + `<div class="kpis">${kpi("Projected revenue", sum(rows.map(r => r.pr)), null, inr, false, "next " + S.projTo + " days")}${kpi("Projected units", sum(rows.map(r => r.pu)), null, num, false, "next " + S.projTo + " days")}</div>`
     + card("Sales projection report", table([{ l: "Product", left: true }, "Units", "Revenue", "Avg units a day", "Avg selling price", "Projected units", "Projected revenue"], rows.map(r => [prod(r.s), r.units, N(r.rev, inr), N(r.avgU, v => v.toFixed(2)), N(r.asp, inr), N(r.pu), N(r.pr, inr)]), { name: "sales-projection" }), { right: copyBtn(), sub: "A straight-line projection; it does not know about upcoming sales events." });
 };
@@ -189,25 +193,32 @@ VIEWS["analytics-standard"] = () => {
 };
 VIEWS["analytics-weekly"] = () => {
   if (!S.D.daily.length) return emptyPage("Weekly comparison", "Revenue per SKU for six weeks.");
-  const wk = [5, 4, 3, 2, 1, 0], lbl = w => "Wk of " + fmtD(range(7, w * 7).days[0].date);
-  const rows = SKUS.map(s => ({ s, v: wk.map(w => skuRange(s.sku, 7, w * 7).rev) })).filter(x => sum(x.v)).sort((a, b) => b.v[5] - a.v[5]).map(({ s, v }) => [prod(s), { v: 0, h: spark(v), csv: "" }, ...v.map(x => N(x, inr)), N(v[5] - v[4], x => (x >= 0 ? "+" : "−") + inr(Math.abs(x)))]);
-  return head("Weekly comparison", "Revenue per SKU for the last six weeks, with the trend at a glance.") + card("Weekly report", table([{ l: "Product", left: true }, "Trend", ...wk.map(lbl), "Change"], rows, { name: "weekly-comparison" }), { right: copyBtn() });
+  const PW = ppWin("wkc", 42), nw = Math.max(2, Math.min(12, Math.ceil(PW.n / 7))), wk = Array.from({ length: nw }, (_, i) => nw - 1 - i), L = nw - 1;
+  const lbl = w => "Wk of " + fmtD(range(7, PW.back + w * 7).days[0].date);
+  const rows = SKUS.map(s => ({ s, v: wk.map(w => skuRange(s.sku, 7, PW.back + w * 7).rev) })).filter(x => sum(x.v)).sort((a, b) => b.v[L] - a.v[L]).map(({ s, v }) => [prod(s), { v: 0, h: spark(v), csv: "" }, ...v.map(x => N(x, inr)), N(v[L] - v[L - 1], x => (x >= 0 ? "+" : "−") + inr(Math.abs(x)))]);
+  return head("Weekly comparison", `Revenue per SKU, week by week${PW.custom ? `, ${nw} weeks up to ${fmtD(PW.to + "T00:00:00+05:30")}` : `, last ${nw} weeks`}, with the trend at a glance.`, ppSel("wkc", [[42, "Last 6 weeks"], [28, "Last 4 weeks"], [84, "Last 12 weeks"]], 42, { label: "Period", maxDays: DAYS })) + card("Weekly report", table([{ l: "Product", left: true }, "Trend", ...wk.map(lbl), "Change"], rows, { name: "weekly-comparison" }), { right: copyBtn() });
 };
 VIEWS["analytics-timesheet"] = () => {
   if (!S.D.daily.length) return emptyPage("Time sheet", "When in the day your orders arrive.");
-  const cols = Array.from({ length: 24 }, (_, i) => i + ""), days = DAILY.slice(-7), cell = new Map(S.D.heat7.map(x => [x.d + "|" + x.h, x.units]));
-  const m = range(30), lyDays = LONG.slice(400 - 365 - 30, 400 - 365), ly = { units: sum(lyDays.map(d => d.units)), rev: sum(lyDays.map(d => d.rev)) };
-  const peak = HOURLY.indexOf(Math.max(...HOURLY)), h12 = h => `${(h % 12) || 12} ${h < 12 ? "am" : "pm"}`;
-  return head("Time sheet", "When in the day your orders arrive. Use it to time ads and deals.")
-    + `<div class="grid g21">${card("Hourly trend", lineChart([{ name: "Units", values: HOURLY.map(h => h / 30) }], cols.map(c => c + "h"), { fmt: v => v.toFixed(1), label: "Average units by hour" }), { sub: "Average units per hour, last 30 days" })}
-      ${card("Business time sheet", `<div class="metric"><span>Last 30 days</span><b>${num(m.units)} units · ${inr(m.rev)}</b></div><div class="metric"><span>Same days last year</span><b>${ly.units ? num(ly.units) + " units · " + inr(ly.rev) : "No data for last year yet"}</b></div>${ly.units ? `<div class="metric"><span>Change on last year</span>${delta(m.units, ly.units)}</div>` : ""}<div class="metric"><span>Peak hour</span><b>${sum(HOURLY) ? h12(peak) + " – " + h12((peak + 1) % 24) : "–"}</b></div>`)}</div>`
-    + card("Units by hour, last 7 days", heatmap(days.map(d => ({ l: fmtD(d.date), cells: cols.map(h => cell.get(d.ds + "|" + h) || 0) })), cols), { sub: "Darker means more units ordered" });
+  // Default (last 30 days) uses the main data; any other period asks /api/data/period for orders by hour.
+  const PW = ppWin("ts", 30), dflt = !PW.custom && PW.n === 30, PD = dflt ? null : pdata(winQS(PW)), picker = ppSel("ts", [[7, "Last 7 days"], [30, "Last 30 days"], [60, "Last 60 days"], [90, "Last 90 days"]], 30, { label: "Period", maxDays: DAYS });
+  const top = head("Time sheet", `When in the day your orders arrive${PW.custom ? ", " + ppText("ts", 30) : ""}. Use it to time ads and deals.`, picker);
+  if (!dflt && (!PD || PD.error)) return top + `<div class="empty">${PD?.error ? esc(PD.error) : "Loading…"}</div>`;
+  const HR = dflt ? HOURLY : Array.from({ length: 24 }, (_, h) => PD.hourly.find(x => x.h === h)?.units || 0);
+  const cols = Array.from({ length: 24 }, (_, i) => i + ""), hd = dflt ? 7 : Math.min(14, PW.n), days = DAILY.slice(DAYS - PW.back - hd, DAYS - PW.back);
+  const cell = new Map((dflt ? S.D.heat7.map(x => ({ ...x, d: String(x.d).slice(0, 10) })) : PD.heat).map(x => [x.d + "|" + x.h, x.units]));
+  const m = range(PW.n, PW.back), lyOk = PW.back + 365 + PW.n <= DAYS, ly = lyOk ? range(PW.n, PW.back + 365) : { units: 0, rev: 0 };
+  const peak = HR.indexOf(Math.max(...HR)), h12 = h => `${(h % 12) || 12} ${h < 12 ? "am" : "pm"}`, per = PW.custom ? ppText("ts", 30) : `Last ${PW.n} days`;
+  return top
+    + `<div class="grid g21">${card("Hourly trend", lineChart([{ name: "Units", values: HR.map(h => h / PW.n) }], cols.map(c => c + "h"), { fmt: v => v.toFixed(1), label: "Average units by hour" }), { sub: "Average units per hour, " + (PW.custom ? per : per.toLowerCase()) })}
+      ${card("Business time sheet", `<div class="metric"><span>${esc(per)}</span><b>${num(m.units)} units · ${inr(m.rev)}</b></div><div class="metric"><span>Same days last year</span><b>${ly.units ? num(ly.units) + " units · " + inr(ly.rev) : lyOk ? "No data for last year yet" : "Too far back to compare"}</b></div>${ly.units ? `<div class="metric"><span>Change on last year</span>${delta(m.units, ly.units)}</div>` : ""}<div class="metric"><span>Peak hour</span><b>${sum(HR) ? h12(peak) + " – " + h12((peak + 1) % 24) : "–"}</b></div>`)}</div>`
+    + card(`Units by hour, ${hd === PW.n || dflt ? (dflt ? "last 7 days" : PW.custom ? per : per.toLowerCase()) : `last ${hd} days of the period`}`, heatmap(days.map(d => ({ l: fmtD(d.date), cells: cols.map(h => cell.get(d.ds + "|" + h) || 0) })), cols), { sub: "Darker means more units ordered" });
 };
 const EXP_CATS = ["Salaries and wages", "Rent", "Packaging", "Shipping and courier", "Meta ads", "Google ads", "Other ads", "Marketing (other)", "Software and subscriptions", "Utilities", "Professional fees", "Samples and photography", "Other"];
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-// Manual expenses that fall in the last 30 days. A monthly expense counts once, from the month it starts.
-function expensesInWindow() {
-  const t = new Date(), to = isoDay(t), f = new Date(t); f.setDate(f.getDate() - 29); const from = isoDay(f);
+// Manual expenses in a period (default: the last 30 days). Monthly expenses that started by the end of the period are included; P&L counts them once per 30 days.
+function expensesInWindow(from, to) {
+  if (!from || !to) { const t = new Date(), f = new Date(t); f.setDate(f.getDate() - 29); from = isoDay(f); to = isoDay(t); }
   return (S.D.expenses || []).filter(e => e.monthly ? e.date <= to : e.date >= from && e.date <= to);
 }
 function expenseCard(inWin) {
@@ -262,11 +273,16 @@ function costCard(units30) {
 const num0 = v => v ? num(v) : "–";
 VIEWS["analytics-pnl"] = () => {
   if (!S.D.daily.length && !S.D.txBuckets.length) return emptyPage("Profit and loss", "What came in, what Amazon and ads took, and what is left.") + costCard(new Map()) + expenseCard(expensesInWindow());
-  const tb = S.D.txBuckets, exact = tb.length > 0, m = range(30), adsFromReports = adTotals().spend;
-  const RZP = S.D.razorpay || {}, rzpOn = RZP.captured > 0;   // Razorpay connected: real gateway fees
-  const SHOP_FEE = rzpOn ? RZP.fees / RZP.captured : 0.02, shopRev = sum(DAILY.slice(-30).map(d => d.shopRev || 0)), amzRev = m.rev - shopRev;   // Shopify: payment gateway fee
+  // Period: the last 30 days come with the main data; any other period asks /api/data/period for fees, Razorpay and ad spend.
+  const PW = ppWin("pnl", 30), dflt = !PW.custom && PW.n === 30, PD = dflt ? null : pdata(winQS(PW)), per = PW.custom ? ppText("pnl", 30) : `Last ${PW.n} days`;
+  const right = `<div class="pp-row">${ppSel("pnl", [[7, "Last 7 days"], [30, "Last 30 days"], [60, "Last 60 days"], [90, "Last 90 days"], [365, "Last year"]], 30, { label: "", maxDays: DAYS })}<button type="button" class="btn" data-act="costjump">Product costs</button>${copyBtn()}</div>`;
+  if (!dflt && (!PD || PD.error)) return head("Profit and loss", per + ".", right) + `<div class="empty">${PD?.error ? esc(PD.error) : "Loading…"}</div>`;
+  const tb = dflt ? S.D.txBuckets : PD.txBuckets, exact = tb.length > 0, m = range(PW.n, PW.back), adsFromReports = dflt ? adTotals().spend : PD.ads.spend;
+  const adScale = dflt ? 1 : adsFromReports / Math.max(1, adTotals().spend);   // per-SKU ad spend: each product's share of the last 31 days, applied to the period's total
+  const RZP = (dflt ? S.D.razorpay : PD.razorpay) || {}, rzpOn = RZP.captured > 0;   // Razorpay connected: real gateway fees
+  const SHOP_FEE = rzpOn ? RZP.fees / RZP.captured : 0.02, shopRev = sum(m.days.map(d => d.shopRev || 0)), amzRev = m.rev - shopRev;   // Shopify: payment gateway fee
   const shopFeeLine = rzpOn ? [`Razorpay fees (actual, incl. ${inr(RZP.tax)} GST; ${pct(SHOP_FEE, 2)} of payments)`, RZP.fees] : [`Shopify payment gateway fees (estimated at ${pct(SHOP_FEE, 0)})`, shopRev * SHOP_FEE];
-  const units30 = new Map(SKUS.map(s => [s.sku, skuRange(s.sku, 30).units])), cogs = sum(SKUS.map(s => (units30.get(s.sku) || 0) * (s.cogs || 0))), noCost = SKUS.filter(s => s.cogs == null && units30.get(s.sku)).length;
+  const units30 = new Map(SKUS.map(s => [s.sku, skuRange(s.sku, PW.n, PW.back).units])), cogs = sum(SKUS.map(s => (units30.get(s.sku) || 0) * (s.cogs || 0))), noCost = SKUS.filter(s => s.cogs == null && units30.get(s.sku)).length;
   let income, lines;
   if (exact) {
     const g = f => sum(tb.filter(f).map(x => x.product_sales));
@@ -285,18 +301,18 @@ VIEWS["analytics-pnl"] = () => {
   for (const s of SKUS) { const u = units30.get(s.sku) || 0; if (!u) continue; const c = s.costParts || { raw: 0, pack: 0, mkt: 0, other: s.cogs || 0 }; for (const k in parts) parts[k] += u * c[k]; }
   const costLines = (S.D.costSheets || []).length ? [["Product cost: raw material", parts.raw], ["Product cost: packaging", parts.pack], ["Product cost: marketing", parts.mkt], ["Product cost: other (from Product master)", parts.other]].filter(x => x[1] > 0) : [];
   if (!costLines.length) costLines.push(["Cost of goods (COGS)", cogs]);
-  const expWin = expensesInWindow(), expByCat = new Map();
-  for (const e of expWin) expByCat.set(e.category, (expByCat.get(e.category) || 0) + e.amount);
+  const expWin = expensesInWindow(PW.from, PW.to), expByCat = new Map();   // a monthly expense counts once per 30 days of the period
+  for (const e of expWin) expByCat.set(e.category, (expByCat.get(e.category) || 0) + (e.monthly ? e.amount * PW.n / 30 : e.amount));
   lines.push(...[...expByCat].sort((a, b) => b[1] - a[1]).map(([c, v]) => [`${c} (entered by you)`, v]));
   const ti = sum(income.map(x => x[1])), te = sum(lines.map(x => x[1])), net = ti - te, colors = ["#0E6B62", "#E09A1A", "#6C8EBF", "#B5483B", "#8A9A5B", "#9C6ADE", "#4BA3A3", "#C9A227"];
-  const feeBySku = new Map(S.D.txSku.map(r => [r.sku, r]));
-  return head("Profit and loss", `Last 30 days. ${exact ? "Amazon fees from your transaction report." : S.D.channels?.amazon ? "Estimated from orders and ads; upload the Amazon transaction report for exact fees." : "Estimated from orders and ads."}${rzpOn ? " Payment gateway fees are actual, from Razorpay." : shopRev > 0 ? ` Shopify payment fees are estimated at 2%${S.D.razorpay?.connected ? "" : "; <a href=\"#connections-razorpay\">connect Razorpay</a> for the actual fees"}.` : ""}`, `<button type="button" class="btn" data-act="costjump">Product costs</button>${copyBtn()}`)
+  const feeBySku = new Map((dflt ? S.D.txSku : PD.txSku).map(r => [r.sku, r]));
+  return head("Profit and loss", `${per}. ${exact ? "Amazon fees from your transaction report." : S.D.channels?.amazon ? "Estimated from orders and ads; upload the Amazon transaction report for exact fees." : "Estimated from orders and ads."}${rzpOn ? " Payment gateway fees are actual, from Razorpay." : shopRev > 0 ? ` Shopify payment fees are estimated at 2%${S.D.razorpay?.connected ? "" : "; <a href=\"#connections-razorpay\">connect Razorpay</a> for the actual fees"}.` : ""}`, right)
     + (exact || !S.D.channels?.amazon ? "" : need("Amazon fees here are an estimate. Upload the date range transaction report from Payments for exact fees, refunds and TCS.", "transactions"))
     + (noCost ? strip([{ t: "warn", h: `${noCost} selling SKU${noCost > 1 ? "s have" : " has"} no cost`, p: "Profit after COGS leaves them out. Add costs in Product master." }]) : "")
     + `<div class="kpis">${kpi("Net sales", ti, null, inr, false, "after refunds and rebates")}${kpi(expWin.length ? "Fees, ads and expenses" : shopRev > 0 ? "Fees and ads" : "Amazon fees and ads", te, null, inr, false, ti ? pct(te / ti) + " of sales" : "")}${kpi(expWin.length ? "Left after expenses" : "Payout", net, null, inr, false, "before product cost")}${kpi("Profit after COGS", net - cogs, null, inr, false, ti ? pct((net - cogs) / ti) + " margin" : "")}</div>`
     + (ti > 0 ? card("Where each rupee of sales goes", `<div class="pnlbar">${lines.filter(e => e[1] > 0).map((e, i) => `<i style="width:${(e[1] / ti * 100).toFixed(2)}%;background:${colors[i % 8]}" title="${esc(e[0])}: ${inr(e[1])}"></i>`).join("")}<i style="width:${Math.max(0, cogs / ti * 100).toFixed(2)}%;background:var(--line2)" title="COGS"></i><i style="flex:1;background:var(--ok)" title="Profit"></i></div><div class="legend">${lines.filter(e => e[1] > 0).map((e, i) => `<span><i style="background:${colors[i % 8]}"></i>${esc(e[0])}</span>`).join("")}<span><i style="background:var(--line2)"></i>COGS</span><span><i style="background:var(--ok)"></i>Profit</span></div>`) : "")
     + `<div class="grid g2">${card("Income", income.map(([l, v]) => `<div class="metric"><span>${esc(l)}</span><b>${inr(v, 2)}</b></div>`).join("") + `<div class="metric"><b>Total income</b><b>${inr(ti, 2)}</b></div>`)}
       ${card("Expenses", lines.map(([l, v]) => `<div class="metric"><span>${esc(l)}</span><b>${inr(-v, 2)}</b></div>`).join("") + `${costLines.map(([l, v]) => `<div class="metric"><span>${esc(l)}</span><b>${inr(-v, 2)}</b></div>`).join("")}<div class="metric"><b>Total expenses</b><b>${inr(-(te + cogs), 2)}</b></div>`)}</div>`
-    + card("Profit by SKU", table([{ l: "Product", left: true }, "Sales", "COGS", S.D.channels?.shopify ? "Fees" : "Amazon fees", "Ads", "Profit", "Margin"], SKUS.map(s => { const r = skuRange(s.sku, 30), t = feeBySku.get(s.sku), c = s.cogs == null ? null : r.units * s.cogs, f = t ? -t.fees : r.rev * (s.channel === "shopify" ? SHOP_FEE : FEE()), a = sum(CAMPAIGNS.filter(x => x.sku === s.sku).map(x => x.spend)), p = c == null ? null : r.rev - c - f - a; return { s, r, row: [prod(s), N(r.rev, inr), N(c, inr), N(f, inr), N(a, inr), { v: p ?? "", h: p == null ? "Add cost" : `<b style="color:${p < 0 ? "var(--bad)" : "var(--ok)"}">${inr(p)}</b>` }, N(p == null || !r.rev ? null : p / r.rev, v => pct(v))] }; }).filter(x => x.r.rev).sort((a, b) => b.r.rev - a.r.rev).map(x => x.row), { name: "pnl-by-sku" }), { sub: "Ads cost is only counted for campaigns linked to a product (from the advertised product report). Your own expenses are not split by SKU." })
+    + card("Profit by SKU", table([{ l: "Product", left: true }, "Sales", "COGS", S.D.channels?.shopify ? "Fees" : "Amazon fees", "Ads", "Profit", "Margin"], SKUS.map(s => { const r = skuRange(s.sku, PW.n, PW.back), t = feeBySku.get(s.sku), c = s.cogs == null ? null : r.units * s.cogs, f = t ? -t.fees : r.rev * (s.channel === "shopify" ? SHOP_FEE : FEE()), a = sum(CAMPAIGNS.filter(x => x.sku === s.sku).map(x => x.spend)) * adScale, p = c == null ? null : r.rev - c - f - a; return { s, r, row: [prod(s), N(r.rev, inr), N(c, inr), N(f, inr), N(a, inr), { v: p ?? "", h: p == null ? "Add cost" : `<b style="color:${p < 0 ? "var(--bad)" : "var(--ok)"}">${inr(p)}</b>` }, N(p == null || !r.rev ? null : p / r.rev, v => pct(v))] }; }).filter(x => x.r.rev).sort((a, b) => b.r.rev - a.r.rev).map(x => x.row), { name: "pnl-by-sku" }), { sub: "Ads cost is only counted for campaigns linked to a product (from the advertised product report)." + (dflt ? "" : " For this period it is each product's share of the last 31 days of ad spend, applied to the period's total.") + " Your own expenses are not split by SKU." })
     + costCard(units30) + expenseCard(expWin);
 };

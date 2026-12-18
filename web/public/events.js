@@ -168,7 +168,7 @@ document.addEventListener("change", async e => {
   if (d.pp || d.ppFrom || d.ppTo) {
     const id = d.pp || d.ppFrom || d.ppTo; S.pp = S.pp || {}; S.pd = S.pd || {};
     if (d.pp) {
-      S.pp[id] = t.value === "custom" ? "custom" : Number(t.value) || Number(d.def) || 30;
+      S.pp[id] = t.value === "custom" ? "custom" : Number.isFinite(Number(t.value)) ? Number(t.value) : Number(d.def) || 30;
       if (S.pp[id] === "custom" && !S.pd[id]) { const today = ymdIST(Date.now()); S.pd[id] = { from: ymdIST(Date.now() - 29 * 864e5), to: today }; }
     } else {
       S.pd[id] = { ...(S.pd[id] || {}), [d.ppFrom ? "from" : "to"]: t.value };
@@ -196,12 +196,11 @@ document.addEventListener("change", async e => {
   if (d.budget) { const c = CAMPAIGNS.find(x => x.id === d.budget), v = Math.round(+t.value); if (!(v > 0)) { t.value = c.budget || ""; toast("Enter a budget above zero"); return; } const r = await act(() => api("POST", `/api/ads/campaigns/${encodeURIComponent(c.id)}`, { budget: v })); if (r) { toast(r.pushed ? `Budget set to ${inr(v)} on Amazon` : `Budget saved in Pulse Navigator as ${inr(v)}`); await reload(true); } return; }
   if (d.tracker) { if (await act(() => api("PATCH", `/api/ads/trackers/${d.tracker}`, { enabled: t.checked }))) await reload(true); return; }
   if (t.id === "toolSel" && t.value) { openAgent(t.value); t.value = ""; return; }
-  if (t.id === "projFrom") { S.projFrom = +t.value; render(); return; }
   if (t.id === "projTo") { S.projTo = +t.value; render(); return; }
   if (t.id === "stdType") { S.stdType = t.value; render(); return; }
   if (t.id === "orgSel") {
     if (t.value === "new") { t.value = String(S.me.org.id); newOrgModal(); return; }
-    if (await act(() => api("POST", "/api/orgs/switch", { orgId: Number(t.value) }))) { Object.assign(S, { imports: null, conns: null, wallet: null, team: null, ordD: null, ordKey: null, ordF: null, shpD: null, shpKey: null, shpF: null, metD: null, metKey: null, metF: null, ints: null, intEvents: {}, intAllEvents: null, agents: null, runs: null, chats: [], chatMsgs: [], chatId: null }); await boot(); }
+    if (await act(() => api("POST", "/api/orgs/switch", { orgId: Number(t.value) }))) { Object.assign(S, { imports: null, conns: null, wallet: null, team: null, ordD: null, ordKey: null, ordF: null, shpD: null, shpKey: null, shpF: null, metD: null, metKey: null, metF: null, PD: null, ints: null, intEvents: {}, intAllEvents: null, agents: null, runs: null, chats: [], chatMsgs: [], chatId: null }); await boot(); }
     return;
   }
   if (t.id === "lang") render();
@@ -266,7 +265,7 @@ document.addEventListener("submit", async e => {
   if (id === "orgForm") { if (await act(() => api("PATCH", "/api/org", { name: v("oName"), targetAcos: Number(v("oAcos")), feeRate: Number(v("oFee")) / 100 }), btn, "Settings saved")) { await reload(true); S.me = await api("GET", "/api/me"); } return; }
   if (id === "billForm") { if (await act(() => api("PATCH", "/api/org", { billing: { name: v("bName"), gstin: v("bGst").toUpperCase(), stateCode: v("bState"), address: v("bAddr") } }), btn, "Billing details saved")) await reload(true); return; }
   if (id === "inviteForm") { const r = await act(() => api("POST", "/api/team/invite", { email: v("invEmail"), role: v("invRole") }), btn); if (r) { $("invOut").innerHTML = `<div class="lcd" style="margin-top:12px">Send this link to ${esc(v("invEmail"))}. It works for 14 days.<div style="display:flex;gap:8px;margin-top:8px"><input class="inp" id="invLink" readonly value="${esc(r.link)}"><button type="button" class="btn" data-act="copyinvite">Copy</button></div></div>`; S.team = null; } return; }
-  if (id === "orgNewForm") { const n = v("newOrgName"); if (!n) return toast("Enter the brand name"); if (await act(() => api("POST", "/api/orgs", { name: n }), btn)) { closeModal(); Object.assign(S, { imports: null, conns: null, wallet: null, team: null, ordD: null, ordKey: null, ordF: null, shpD: null, shpKey: null, shpF: null, metD: null, metKey: null, metF: null, ints: null, intEvents: {}, intAllEvents: null, chats: [], chatMsgs: [], chatId: null }); await boot(); } return; }
+  if (id === "orgNewForm") { const n = v("newOrgName"); if (!n) return toast("Enter the brand name"); if (await act(() => api("POST", "/api/orgs", { name: n }), btn)) { closeModal(); Object.assign(S, { imports: null, conns: null, wallet: null, team: null, ordD: null, ordKey: null, ordF: null, shpD: null, shpKey: null, shpF: null, metD: null, metKey: null, metF: null, PD: null, ints: null, intEvents: {}, intAllEvents: null, chats: [], chatMsgs: [], chatId: null }); await boot(); } return; }
   if (id === "spForm" || id === "adForm") {
     const pre = id === "spForm" ? "sp" : "ad", rt = v(pre + "Rt"), cid = v(pre + "Cid"), cs = v(pre + "Cs");
     const bad = !/^Atzr\|/.test(rt) ? "The refresh token should start with Atzr|"

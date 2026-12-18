@@ -139,6 +139,23 @@ function ppQS(id, def) { const v = ppGet(id, def), c = ppDates(id); return v ===
 function ppDays(id, def) { const v = ppGet(id, def), c = ppDates(id); return v === "custom" ? (c ? dsDiff(c.from, c.to) + 1 : def) : v; }
 /* "last 30 days" or "1 Dec – 14 Dec", for notes */
 function ppText(id, def) { const v = ppGet(id, def), c = ppDates(id); if (v !== "custom" || !c) return `last ${v === "custom" ? def : v} days`; const f = x => fmtD(x + "T00:00:00+05:30"); return c.from === c.to ? f(c.from) : `${f(c.from)} – ${f(c.to)}`; }
+/* Client-side window for a picker (pages that work from DAILY): n days ending `back` days before the last day. 0 means all time. */
+function ppWin(id, def) {
+  const v = ppGet(id, def), c = ppDates(id), last = DAILY[DAYS - 1]?.ds || ymdIST(Date.now());
+  if (v === "custom" && c) { const to = c.to > last ? last : c.to, back = Math.max(0, Math.min(DAYS - 1, dsDiff(to, last))), n = Math.max(1, Math.min(DAYS - back, dsDiff(c.from, to) + 1)); return { n, back, from: DAILY[DAYS - back - n]?.ds || c.from, to, custom: true }; }
+  const n = v === "custom" ? def : v; if (!n) return { n: 0, back: 0, from: "0000-01-01", to: "9999-12-31", all: true };
+  return { n, back: 0, from: DAILY[DAYS - n]?.ds || ymdIST(Date.now() - (n - 1) * 864e5), to: last, custom: false };
+}
+/* Figures for a date range from /api/data/period (P&L fees, ad spend, orders by hour, states, channel split), cached by
+   query string. Returns null while loading; { error } if it failed. */
+function pdata(qs) {
+  S.PD = S.PD || {}; const x = S.PD[qs];
+  if (x) return x.loading ? null : x;
+  S.PD[qs] = { loading: true };
+  api("GET", "/api/data/period?" + qs).then(r => { S.PD[qs] = r; render(); }).catch(e => { S.PD[qs] = { error: e.message }; render(); });
+  return null;
+}
+const winQS = w => `from=${w.from}&to=${w.to}`;
 function ppSel(id, presets, def, { label = "", maxDays = 730 } = {}) {
   const v = ppGet(id, def), c = S.pd?.[id] || {}, today = ymdIST(Date.now()), min = ymdIST(Date.now() - (maxDays - 1) * 864e5);
   const sel = `<select class="inp" data-pp="${id}" data-def="${def}" aria-label="${esc(label || "Period")}" style="width:auto">${presets.map(([d, l]) => `<option value="${d}"${v === d ? " selected" : ""}>${l}</option>`).join("")}<option value="custom"${v === "custom" ? " selected" : ""}>Custom dates</option></select>`;
@@ -208,7 +225,7 @@ function render() {
 addEventListener("hashchange", () => { render(); $("work").scrollTop = 0; });
 
 async function reload(silent) {
-  try { S.D = await api("GET", "/api/data"); shape(S.D); S.ordD = null; S.ordKey = null; S.shpD = null; S.shpKey = null; S.metD = null; S.metKey = null; S.roi = null; S.adp = null; render(); }
+  try { S.D = await api("GET", "/api/data"); shape(S.D); S.ordD = null; S.ordKey = null; S.shpD = null; S.shpKey = null; S.metD = null; S.metKey = null; S.roi = null; S.adp = null; S.PD = null; render(); }
   catch (e) { if (!silent) toast(e.message); }
 }
 

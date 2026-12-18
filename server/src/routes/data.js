@@ -2,7 +2,8 @@
 // Heavy lifting is done in SQL; the browser does the period comparisons and charts.
 import { many, one } from "../db.js";
 import { requireAuth, requireOrg } from "../lib/auth.js";
-import { shopifyFeed, mergeShopify } from "./shopify-feed.js";
+import { shopifyFeed, mergeShopify, stateName, LINES, LIVE } from "./shopify-feed.js";
+import { period } from "../lib/period.js";
 import { COST_COLS } from "./costs.js";
 
 const IST = "Asia/Kolkata";
@@ -100,7 +101,63 @@ export async function loadData(org) {
   }, shop);
 }
 
+/* Figures the Analytics pages need for any date range, where /api/data only has fixed windows ending today:
+   Amazon transactions (Profit and loss), Razorpay fees, Amazon ad spend, orders by hour and by day and hour,
+   revenue by state, and the channel and business-buyer split. Amazon and Shopify are added together. */
+export async function loadPeriodData(org, q) {
+  const PR = period(q, { def: 30, max: 400 }), args = [org.id, PR.from, PR.to];
+  const P = sql => many(sql, args), IN = col => `(${col} at time zone '${IST}')::date between $2::date and $3::date`;
+  const [txBuckets, txSku, rzp, ads, hourly, heat, geo, splits, sHourly, sHeat, sGeo, sSplits] = await Promise.all([
+    P(`select type, (description ilike '%advertis%') as ads, (type ilike '%storage%' or description ilike '%storage%') as storage,
+              sum(product_sales) as product_sales, sum(shipping_credits) as shipping_credits, sum(promo_rebates) as promo_rebates, sum(selling_fees) as selling_fees,
+              sum(fba_fees) as fba_fees, sum(other_fees) as other_fees, sum(tax_withheld) as tax_withheld, sum(other) as other, sum(total) as total, count(*)::int as n,
+              min(posted_at) as first, max(posted_at) as last
+         from transactions where org_id=$1 and ${IN("posted_at")} group by 1, 2, 3`),
+    P(`select sku, sum(product_sales) filter (where type = 'Order') as sales, sum(product_sales) filter (where type = 'Refund') as refunds,
+              sum(selling_fees + fba_fees + other_fees) as fees, sum(quantity) filter (where type = 'Order')::int as units
+         from transactions where org_id=$1 and sku is not null and ${IN("posted_at")} group by 1`),
+    P(`select count(*)::int as payments, coalesce(sum(amount), 0)::float8 as captured, coalesce(sum(fee), 0)::float8 as fees, coalesce(sum(tax), 0)::float8 as tax,
+              coalesce(sum(amount_refunded), 0)::float8 as refunded
+         from razorpay_payments where org_id=$1 and status in ('captured', 'refunded') and ${IN("created_at")}`),
+    P(`select coalesce(sum(spend), 0)::float8 as spend, coalesce(sum(sales), 0)::float8 as sales, coalesce(sum(orders), 0)::int as orders
+         from ad_daily where org_id=$1 and day between $2::date and $3::date`),
+    P(`select extract(hour from purchased_at at time zone '${IST}')::int as h, sum(quantity)::int as units from order_items
+        where org_id=$1 and status <> 'Cancelled' and ${IN("purchased_at")} group by 1`),
+    P(`select (purchased_at at time zone '${IST}')::date::text as d, extract(hour from purchased_at at time zone '${IST}')::int as h, sum(quantity)::int as units
+         from order_items where org_id=$1 and status <> 'Cancelled' and ${IN("purchased_at")} group by 1, 2`),
+    P(`select coalesce(nullif(ship_state, ''), 'Not given') as state, count(distinct order_id)::int as orders, coalesce(sum(item_price), 0)::float8 as rev
+         from order_items where org_id=$1 and status <> 'Cancelled' and ${IN("purchased_at")} group by 1`),
+    P(`select fulfillment, is_business, count(distinct order_id)::int as orders
+         from order_items where org_id=$1 and status <> 'Cancelled' and ${IN("purchased_at")} group by 1, 2`),
+    P(`select extract(hour from o.created_at at time zone '${IST}')::int as h, sum(l.ordered_qty)::int as units from ${LINES}
+        where l.org_id=$1 and ${LIVE} and ${IN("o.created_at")} group by 1`),
+    P(`select (o.created_at at time zone '${IST}')::date::text as d, extract(hour from o.created_at at time zone '${IST}')::int as h, sum(l.ordered_qty)::int as units
+         from ${LINES} where l.org_id=$1 and ${LIVE} and ${IN("o.created_at")} group by 1, 2`),
+    P(`select coalesce(nullif(o.ship_state, ''), 'Not given') as state, count(*)::int as orders, coalesce(sum(o.subtotal), 0)::float8 as rev
+         from shopify_orders o where o.org_id=$1 and ${LIVE} and ${IN("o.created_at")} group by 1`),
+    P(`select 'Shopify' as fulfillment, false as is_business, count(*)::int as orders from shopify_orders o where o.org_id=$1 and ${LIVE} and ${IN("o.created_at")}`)
+  ]);
+  const add = (a, b, key, fields) => {
+    const m = new Map(a.map(r => [key(r), { ...r }]));
+    for (const r of b) { const k = key(r), x = m.get(k); if (!x) m.set(k, { ...r }); else for (const f of fields) x[f] = Number(x[f] || 0) + Number(r[f] || 0); }
+    return [...m.values()];
+  };
+  return {
+    days: PR.days, from: PR.from, to: PR.to, custom: PR.custom,
+    txBuckets, txSku, razorpay: rzp[0], ads: ads[0],
+    hourly: add(hourly, sHourly, r => r.h, ["units"]),
+    heat: add(heat, sHeat, r => r.d + "|" + r.h, ["units"]),
+    geo: add(geo, sGeo.map(g => ({ ...g, state: stateName(g.state) })), r => r.state, ["orders", "rev"]).sort((a, b) => b.rev - a.rev),
+    splits: [...splits, ...sSplits.filter(x => x.orders)]
+  };
+}
+
 export default async function dataRoutes(app) {
+  app.get("/api/data/period", { preHandler: requireAuth }, async (req, reply) => {
+    requireOrg(req);
+    reply.header("cache-control", "no-store");
+    return loadPeriodData(req.org, req.query || {});
+  });
   app.get("/api/data", { preHandler: requireAuth }, async (req, reply) => {
     requireOrg(req);
     reply.header("cache-control", "no-store");
