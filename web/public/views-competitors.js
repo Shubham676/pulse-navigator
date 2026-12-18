@@ -1,17 +1,16 @@
 /* Ads › Competitors: Competitor analysis, Negative targeting and Keyword analysis.
    Data: /api/competitors, /api/competitors/negatives, /api/competitors/keywords (Amazon Ads and Google Ads search terms,
    plus Amazon market data from SP-API). */
-const cmpDays = () => S.cmpDays || 30;
 function cmpGet(key, url) {
   S.cmp = S.cmp || {};
-  const d = cmpDays(), full = url + (url.includes("?") ? "&" : "?") + "days=" + d, x = S.cmp[key];
+  const d = ppQS("cmp", 30), full = url + (url.includes("?") ? "&" : "?") + d, x = S.cmp[key];
   if (x && x.url === full) return x;
   S.cmp[key] = { loading: true, url: full };
   api("GET", full).then(r => { S.cmp[key] = { ...r, url: full }; render(); }).catch(e => { S.cmp[key] = { error: e.message, url: full }; render(); });
   return S.cmp[key];
 }
 const cmpReset = () => { S.cmp = null; };
-const cmpPeriod = () => `<select class="inp" id="cmpDays" aria-label="Period" style="width:auto">${[[7, "Last 7 days"], [14, "Last 14 days"], [30, "Last 30 days"], [60, "Last 60 days"], [90, "Last 90 days"]].map(([v, l]) => `<option value="${v}"${cmpDays() === v ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+const cmpPeriod = () => ppSel("cmp", [[7, "Last 7 days"], [14, "Last 14 days"], [30, "Last 30 days"], [60, "Last 60 days"], [90, "Last 90 days"]], 30, { label: "", maxDays: 365 });
 const cmpAcos = v => v == null ? "–" : pct(v);
 const cmpX = v => v == null ? "–" : v.toFixed(2) + "×";
 const azLink = a => `<a href="https://www.amazon.in/dp/${esc(a)}" target="_blank" rel="noopener">${esc(a)}</a>`;
@@ -43,7 +42,7 @@ VIEWS["ads-competitors"] = () => {
   const split = R.split.filter(x => x.spend > 0);
   const splitCard = split.length ? card("Where your ad money goes", `<div class="grid g2" style="align-items:center">${donut(split.map(x => ({ l: SEG[x.key][0], v: x.spend, c: SEG[x.key][1], f: inr })), { center: inr(split.reduce((n, x) => n + x.spend, 0)), sub: "spend", label: "Spend by search type" })}
       ${table([{ l: "Search type", left: true }, "Spend", "Sales", "ACoS"], R.split.map(x => [SEG[x.key][0], N(x.spend, inr), N(x.sales, inr), N(x.sales ? x.spend / x.sales : null, cmpAcos)]), { name: "spend-by-search-type" })}</div>
-      <p class="note">Your brand is matched on “${esc(R.ownBrand.join(", ") || "–")}”. Change it under <b>Brands you watch</b>.</p>`, { sub: `Amazon and Google, last ${R.days} days` }) : "";
+      <p class="note">Your brand is matched on “${esc(R.ownBrand.join(", ") || "–")}”. Change it under <b>Brands you watch</b>.</p>`, { sub: `Amazon and Google, ${R.custom ? ppText("cmp", 30) : `last ${R.days} days`}` }) : "";
   const verdict = a => ({ negate: pill("Negate", "bad"), "target it": pill("Target it", "ok"), winning: pill("Winning", "ok"), costly: pill("Costly", "warn"), negated: pill("Negated", "mut"), watch: pill("Watching", "mut") })[a.verdict];
   const asinRows = A.map((a, i) => [{ v: a.asin, h: `<div>${azLink(a.asin)}${a.title ? `<small style="display:block;max-width:320px;white-space:normal">${esc(a.title.slice(0, 90))}</small>` : ""}</div>` }, a.brand || "–",
     N(a.rank, v => "#" + num(v)), a.targeted ? "Targeted" : "Auto", N(a.clicks), N(a.orders), N(a.spend, inr), N(a.sales, inr), N(a.acos, cmpAcos), verdict(a),
@@ -81,7 +80,7 @@ VIEWS["ads-negatives"] = () => {
   if (R.error) return top + card("Couldn't load", `<p class="note">${esc(R.error)}</p>`);
   const sg = R.suggestions, pick = S.cmpNegPick || (S.cmpNegPick = new Set());
   const kpis = `<div class="kpis">${kpi("Suggestions", sg.length, null, num, false, `${sg.filter(s => s.severity === "high").length} high priority`)}
-    ${kpi("Wasted spend", R.wasted, null, inr, false, `no orders, last ${R.days} days`)}
+    ${kpi("Wasted spend", R.wasted, null, inr, false, `no orders, ${R.custom ? ppText("cmp", 30) : `last ${R.days} days`}`)}
     ${kpi("Amazon", sg.filter(s => s.platform === "amazon").length, null, num, false, "suggestions")}${kpi("Google", sg.filter(s => s.platform === "google").length, null, num, false, "suggestions")}
     ${kpi("Active negatives", R.negatives.length, null, num, false, "added in Pulse Navigator")}</div>`;
   const what = s => s.kind === "asin" ? `${azLink(s.value)} <small>product</small>` : `${esc(s.value)} <small>${s.match === "phrase" ? "phrase" : "exact"}</small>`;
@@ -92,7 +91,7 @@ VIEWS["ads-negatives"] = () => {
   const bar = canEdit() && sg.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="cmpnegall">${pick.size === sg.length ? "Clear selection" : "Select all"}</button><button type="button" class="btn sm pri" data-act="cmpnegadd" data-busy="Adding"${pick.size ? "" : " disabled"}>Add ${pick.size || ""} selected</button></div>` : "";
   const sugCard = card("Suggested negatives", sg.length ? table(["", "Platform", { l: "Negative", left: true }, "Priority", { l: "Why", left: true }, "Clicks", "Orders", "Spend", { l: "Campaigns", left: true }, ""], rows, { name: "negative-suggestions", max: 560 })
       + `<p class="note">Exact negatives block one search term; phrase negatives block every search containing the word. Your brand words (${esc(R.ownBrand.join(", ") || "–")}) are never suggested. Each negative is added to the campaigns where the spend happened.</p>`
-      : `<p class="note" style="margin-top:0">Nothing to block at ${mc}+ clicks in the last ${R.days} days. Try a lower click threshold or a longer period.</p>`, { right: bar });
+      : `<p class="note" style="margin-top:0">Nothing to block at ${mc}+ clicks ${R.custom ? "between " + ppText("cmp", 30).replace(" – ", " and ") : `in the last ${R.days} days`}. Try a lower click threshold or a longer period.</p>`, { right: bar });
   const actRows = R.negatives.map(n => [PLAT_NAME[n.platform], n.kind === "asin" ? { v: n.value, h: azLink(n.value) } : n.value, n.kind === "asin" ? "Product" : n.match_type === "phrase" ? "Phrase" : "Exact", n.campaign_name || n.campaign_id, fmtDT(n.created_at),
     canEdit() ? { v: "", h: `<button type="button" class="btn sm ghost" data-act="cmpnegdel" data-id="${n.id}">Remove</button>` } : ""]);
   const dl = `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm" href="api/competitors/negatives.csv?platform=amazon">Amazon bulk file</a><a class="btn sm" href="api/competitors/negatives.csv?platform=google">Google Ads Editor file</a></div>`;

@@ -38,3 +38,28 @@ test("Ads › All ad channels: Amazon, Meta and Google side by side", async () =
   const today = d.daily.at(-1);
   assert.deepEqual([today.amazon, today.meta, today.google], [400, 1250, 300]);
 });
+
+test("Ads › custom dates: exact window, previous window of the same length, bad ranges refused", async () => {
+  const { todayIST, addDays } = await import("../src/lib/period.js");
+  const y = addDays(todayIST(), -1);
+  const d = (await u.req("GET", `/api/ads/platform?platform=meta&from=${y}&to=${y}`)).json();
+  assert.equal(d.custom, true); assert.equal(d.days, 1); assert.equal(d.from, y); assert.equal(d.to, y);
+  assert.equal(d.totals.spend, 500); assert.equal(d.daily.length, 1);
+  const two = (await u.req("GET", `/api/ads/platform?platform=meta&from=${y}&to=${todayIST()}`)).json();
+  assert.equal(two.totals.spend, 1750); assert.equal(two.daily.length, 2);
+  const ch = (await u.req("GET", `/api/ads/channels?from=${addDays(todayIST(), -45)}&to=${addDays(todayIST(), -35)}`)).json();
+  assert.equal(ch.channels.find(c => c.key === "meta").spend, 800); assert.equal(ch.daily.length, 11);
+  assert.equal((await u.req("GET", `/api/ads/channels?from=${todayIST()}&to=${y}`)).statusCode, 400);
+  assert.equal((await u.req("GET", `/api/ads/channels?from=2026-02-30&to=${y}`)).statusCode, 400);
+  assert.equal((await u.req("GET", `/api/ads/channels?from=2020-01-01&to=${y}`)).statusCode, 400);
+});
+
+test("period(): presets, custom dates, future end clipped to today", async () => {
+  const { period, todayIST, addDays } = await import("../src/lib/period.js");
+  const t0 = todayIST();
+  assert.deepEqual(period({ days: "7" }, { presets: [7, 30] }), { days: 7, from: addDays(t0, -6), to: t0, prevFrom: addDays(t0, -13), prevTo: addDays(t0, -7), custom: false });
+  assert.equal(period({ days: "9" }, { presets: [7, 30] }).days, 30);
+  const c = period({ from: "2026-03-01", to: "2026-03-31" });
+  assert.equal(c.days, 31); assert.equal(c.prevFrom, "2026-01-29"); assert.equal(c.prevTo, "2026-02-28");
+  assert.equal(period({ from: addDays(t0, -2), to: addDays(t0, 5) }).to, t0);
+});

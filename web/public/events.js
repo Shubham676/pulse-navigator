@@ -1,4 +1,10 @@
 "use strict";
+/* Run after a period picker changes, before the page re-renders (keyed by picker id). */
+const PP_CHANGED = {
+  cmp: () => { S.cmpNegPick = null; },
+  shp: () => { if (S.shpF) { S.shpF.page = 1; S.shpF.q = $("shpQ") ? $("shpQ").value.trim() : S.shpF.q; } },
+  vel: () => velLoad()
+};
 /* All clicks, form submits and changes. */
 
 async function act(fn, btn, okMsg) {
@@ -55,7 +61,7 @@ document.addEventListener("click", async e => {
   if (authLink) { e.preventDefault(); const m = authLink.dataset.auth; showAuth(m === "invite-login" ? "login" : m, { invite: !!S.invite }); return; }
   if (!e.target.closest("#userMenu") && !e.target.closest("#userBtn")) $("userMenu")?.remove();
   const b = e.target.closest("button,[data-act]"); if (!b) return; const d = b.dataset;
-  if (d.period) { S.period = d.period; render(); return; }
+  if (d.period) { S.period = d.period; if (d.period === "C" && !S.cust) { const w = win(); S.cust = { from: DAILY[DAYS - 14]?.ds || w.from, to: w.to }; } render(); return; }
   if (d.agf) { S.agentFilter = d.agf; render(); return; }
   if (d.insf) { S.insFilter = d.insf; render(); return; }
   if (d.trend) { S.trendMetric = d.trend; render(); return; }
@@ -112,7 +118,6 @@ document.addEventListener("click", async e => {
     case "shiplocate": { const r = await act(() => api("POST", `/api/shipments/${encodeURIComponent(d.awb)}/locate`), b); if (r) { toast(r.location ? `${r.awb}: ${r.location}` : `${r.awb}: the partner sent no location`); S.ordD = null; S.shpD = null; const m = document.querySelector("#modal [data-act=shiplocate]"); if (m && S.lastOrd) ordView(S.lastOrd.ch, S.lastOrd.id); } break; }
     case "shpgroup": S.shpF.group = d.g; S.shpF.page = 1; render(); break;
     case "shppage": S.shpF.page = Math.max(1, Number(d.p)); render(); $("work")?.scrollTo?.({ top: 0 }); break;
-    case "metdays": S.metF.days = Number(d.v); render(); break;
     case "metby": S.metF.by = d.v; render(); break;
     case "copy": { const el = $(d.copy); if (el) navigator.clipboard.writeText(el.value).then(() => toast("Copied"), () => { el.type = "text"; el.select(); toast("Select it and copy"); }); break; }
     case "intshow": { const el = $("intSecret"); el.type = el.type === "password" ? "text" : "password"; b.textContent = el.type === "password" ? "Show" : "Hide"; break; }
@@ -157,17 +162,27 @@ addEventListener("keydown", e => { if (e.key === "Escape") { closeModal(); $("dr
 
 document.addEventListener("change", async e => {
   const t = e.target, d = t.dataset;
-  if (t.id === "rzpDays") { S.rzpDays = Number(t.value) || 30; render(); return; }
-  if (t.id === "adpDays") { S.adpDays = Number(t.value) || 30; render(); return; }
-  if (t.id === "cmpDays") { S.cmpDays = Number(t.value) || 30; S.cmpNegPick = null; render(); return; }
+  // custom dates on the D/W/M/Q pages
+  if (t.id === "perFrom" || t.id === "perTo") { S.cust = { ...(S.cust || {}), [t.id === "perFrom" ? "from" : "to"]: t.value }; if (S.cust.from && S.cust.to && S.cust.from > S.cust.to) toast("The start date is after the end date"); render(); return; }
+  // period pickers on server-backed pages (ppSel in core.js)
+  if (d.pp || d.ppFrom || d.ppTo) {
+    const id = d.pp || d.ppFrom || d.ppTo; S.pp = S.pp || {}; S.pd = S.pd || {};
+    if (d.pp) {
+      S.pp[id] = t.value === "custom" ? "custom" : Number(t.value) || Number(d.def) || 30;
+      if (S.pp[id] === "custom" && !S.pd[id]) { const today = ymdIST(Date.now()); S.pd[id] = { from: ymdIST(Date.now() - 29 * 864e5), to: today }; }
+    } else {
+      S.pd[id] = { ...(S.pd[id] || {}), [d.ppFrom ? "from" : "to"]: t.value };
+      const c = S.pd[id]; if (c.from && c.to && c.from > c.to) { toast("The start date is after the end date"); render(); return; }
+    }
+    PP_CHANGED[id]?.(); render(); return;
+  }
   if (t.id === "cmpMinClicks") { S.cmpMinClicks = Number(t.value) || 10; S.cmpNegPick = null; render(); return; }
   if (t.id === "cmpKwPlat") { S.cmpKwPlat = t.value; render(); return; }
   if (d.negpick !== undefined) { const p = S.cmpNegPick || (S.cmpNegPick = new Set()), i = Number(d.negpick); t.checked ? p.add(i) : p.delete(i); render(); return; }
-  if (t.id === "roiDays") { S.roiDays = Number(t.value) || 30; render(); return; }
   if (t.id === "costKind") { costRead().kind = t.value; render(); return; }
   if (t.id === "upFiles") { uploadFiles(t.files); t.value = ""; return; }
-  if (["shpSource", "shpCourier", "shpDays"].includes(t.id)) {
-    S.shpF[{ shpSource: "source", shpCourier: "courier", shpDays: "days" }[t.id]] = t.value; S.shpF.page = 1; S.shpF.q = $("shpQ") ? $("shpQ").value.trim() : S.shpF.q;
+  if (["shpSource", "shpCourier"].includes(t.id)) {
+    S.shpF[{ shpSource: "source", shpCourier: "courier" }[t.id]] = t.value; S.shpF.page = 1; S.shpF.q = $("shpQ") ? $("shpQ").value.trim() : S.shpF.q;
     render(); return;
   }
   if (t.id === "metSource") { S.metF.source = t.value; render(); return; }
@@ -212,7 +227,7 @@ document.addEventListener("submit", async e => {
     if (r) { toast("Added"); cmpReset(); render(); }
     return;
   }
-  if (id === "velShipForm") { S.velF = { ...(S.velF || { group: "" }), q: v("velQ"), days: Number($("velDays").value) || 30 }; velLoad(); render(); return; }
+  if (id === "velShipForm") { S.velF = { ...(S.velF || { group: "" }), q: v("velQ") }; velLoad(); render(); return; }
   if (id === "velTrackForm") {
     const q = v("velAwbs"); if (!q) { toast("Enter one or more AWB numbers."); return; }
     const r = await act(() => api("POST", `/api/integrations/${S.velPlat || "velocity"}/track`, { awbs: q }), btn);

@@ -108,7 +108,7 @@ const VEL_GROUPS = [["", "All"], ["pending_pickup", "Pickup pending"], ["in_tran
 function velLoad() {
   const f = S.velF || (S.velF = { group: "", q: "", days: 30 }), plat = S.velPlat || "velocity";
   S.velShip = { loading: true, platform: plat };
-  api("GET", `/api/integrations/${plat}/shipments?days=${f.days}&group=${encodeURIComponent(f.group)}&q=${encodeURIComponent(f.q)}`)
+  api("GET", `/api/integrations/${plat}/shipments?${ppQS("vel", 30)}&group=${encodeURIComponent(f.group)}&q=${encodeURIComponent(f.q)}`)
     .then(r => { if ((S.velPlat || "velocity") === plat) { S.velShip = r; render(); } }).catch(e => { S.velShip = { error: e.message, platform: plat }; render(); });
 }
 function velocityShipmentsCard(it, p) {
@@ -123,7 +123,7 @@ function velocityShipmentsCard(it, p) {
   const tone = { delivered: "ok", ndr: "bad", rto: "bad", late: "warn", out_for_delivery: "info", in_transit: "info", cancelled: "", returns: "warn", pending_pickup: "" };
   const chips = d.counts ? `<div class="chips" style="margin:0 0 12px">${VEL_GROUPS.map(([k, l]) => { const n = k ? d.counts[k] || 0 : d.total; return `<button type="button" class="chip" aria-pressed="${(f.group || "") === k}" data-act="velgroup" data-g="${k}">${l} <b>${num(n)}</b></button>`; }).join("")}</div>` : "";
   const filters = `<form id="velShipForm" class="form" style="margin-bottom:10px"><label class="f" style="flex:1">Search<input class="inp" id="velQ" value="${esc(f.q || "")}" placeholder="AWB, order number or courier"></label>
-    <label class="f">Period<select class="inp" id="velDays">${[[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [365, "Last year"]].map(([v, l]) => `<option value="${v}"${Number(f.days) === v ? " selected" : ""}>${l}</option>`).join("")}</select></label><button class="btn" type="submit">Show</button></form>`;
+    ${ppSel("vel", [[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [365, "Last year"]], 30, { label: "Period", maxDays: 365 })}<button class="btn" type="submit">Show</button></form>`;
   let body;
   if (d.loading) body = `<p class="note">Loading…</p>`;
   else if (d.error) body = `<p class="note">${esc(d.error)}</p>`;
@@ -174,9 +174,9 @@ function justshypSyncCard(it) {
 
 function razorpayCard(it) {
   if (!it) return "";
-  const days = S.rzpDays || 30;
-  if (!S.rzp || S.rzp.days !== days) { S.rzp = { loading: true, days }; api("GET", "/api/integrations/razorpay/summary?days=" + days).then(r => { S.rzp = r; render(); }).catch(e => { S.rzp = { error: e.message, days }; render(); }); }
-  const R = S.rzp, sel = `<select class="inp" id="rzpDays" aria-label="Period">${[[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([v, l]) => `<option value="${v}"${days === v ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+  const qs = ppQS("rzp", 30), days = ppDays("rzp", 30);
+  if (!S.rzp || S.rzp.qs !== qs) { S.rzp = { loading: true, qs }; api("GET", "/api/integrations/razorpay/summary?" + qs).then(r => { S.rzp = { ...r, qs }; render(); }).catch(e => { S.rzp = { error: e.message, qs }; render(); }); }
+  const R = S.rzp, sel = ppSel("rzp", [[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]], 30, { label: "" });
   if (R.loading || R.error) return `<div style="margin-top:16px">${card("Payments", `<p class="note">${R.error ? esc(R.error) : "Loading…"}</p>`, { right: sel })}</div>`;
   if (!R.captured_n && !R.failed_n) return `<div style="margin-top:16px">${card("Payments", `<p class="note">No payments pulled yet. The first sync brings in the last 90 days a minute or so after connecting.</p>`, { right: sel })}</div>`;
   const fmtD = v => new Date(v).toLocaleDateString("en-IN", { day: "numeric", month: "short" });

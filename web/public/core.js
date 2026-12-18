@@ -26,7 +26,7 @@ const ymdIST = d => new Date(new Date(d).getTime() + 330 * 6e4).toISOString().sl
 const colorOf = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 45% 55%)`; };
 
 /* ---------- data shaping: turns the API payload into the arrays the pages use ---------- */
-let SKUS = [], DAILY = [], LONG = [], CAMPAIGNS = [], SEARCH_TERMS = [], HOURLY = Array(24).fill(0), DAYS = 120, TODAY = new Date();
+let SKUS = [], DAILY = [], LONG = [], CAMPAIGNS = [], SEARCH_TERMS = [], HOURLY = Array(24).fill(0), DAYS = 400, TODAY = new Date();
 const FEE = () => S.D?.org.feeRate ?? 0.2;
 /* Cost sheets (Profit and loss > Product costs): per-unit raw material, packaging and marketing, and bundles of other
    products. A SKU with a sheet uses the sheet's total as its cost (cogs) everywhere; costParts holds the split. */
@@ -59,7 +59,7 @@ function shape(D) {
     const rows = [...skuSet].map(sku => { const r = byDaySku.get(key(ds, sku)); return { sku, units: r?.units || 0, rev: r?.rev || 0, canc: r?.canc || 0, ret: ret.get(key(ds, sku)) || 0 }; });
     return { date, ds, rows, units: sum(rows.map(r => r.units)), rev: sum(rows.map(r => r.rev)), ret: sum(rows.map(r => r.ret)), canc: sum(rows.map(r => r.canc)), orders: ord.get(ds)?.orders || 0, cancelled: ord.get(ds)?.cancelled || 0, shopRev: ord.get(ds)?.shopRev || 0 };
   });
-  DAILY = mk(DAYS); LONG = mk(400);
+  DAILY = LONG = mk(DAYS);   // 400 days, so custom dates can reach back that far
   const last30 = new Map(); DAILY.slice(-30).forEach(d => d.rows.forEach(r => { const x = last30.get(r.sku) || { u: 0, rev: 0, ret: 0, canc: 0 }; x.u += r.units; x.rev += r.rev; x.ret += r.ret; x.canc += r.canc; last30.set(r.sku, x); }));
   const traffic = new Map(D.traffic.map(t => [t.sku, t])), links = new Map(); D.links.forEach(l => links.set(l.sku, [...(links.get(l.sku) || []), l.marketplace]));
   SKUS = [...skuSet].map(sku => {
@@ -79,9 +79,25 @@ const skuOf = id => SKUS.find(s => s.sku === id) || { sku: id, name: id || "Unkn
 const margin = s => s && s.cogs != null && s.price ? 1 - s.cogs / s.price - FEE() : null;
 const hasData = () => !!S.D && (S.D.daily.length > 0 || S.D.campaigns.length > 0 || S.D.products.length > 0);
 const PER = { D: [1, "the day before"], W: [7, "previous 7 days"], M: [30, "previous 30 days"], Q: [60, "previous 60 days"] };
-function range(n, back = 0) { const a = DAILY.slice(DAYS - n - back, DAYS - back); return { days: a, units: sum(a.map(d => d.units)), rev: sum(a.map(d => d.rev)), ret: sum(a.map(d => d.ret)), canc: sum(a.map(d => d.canc)), orders: sum(a.map(d => d.orders)), cancelled: sum(a.map(d => d.cancelled)) }; }
-function skuRange(sku, n, back = 0) { const a = DAILY.slice(DAYS - n - back, DAYS - back).map(d => d.rows.find(r => r.sku === sku) || { units: 0, rev: 0, ret: 0, canc: 0 }); return { units: sum(a.map(r => r.units)), rev: sum(a.map(r => r.rev)), ret: sum(a.map(r => r.ret)), canc: sum(a.map(r => r.canc)), series: a.map(r => r.units) }; }
-const cur = () => range(PER[S.period][0]), prev = () => range(PER[S.period][0], PER[S.period][0]);
+/* The period the D/W/M/Q switch shows. "C" is custom dates (S.cust.from/to, YYYY-MM-DD, Indian days, both included).
+   n = days in the window, back = days between its end and today; the previous period is the same length just before. */
+const dsDiff = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
+function win() {
+  const last = DAILY[DAYS - 1]?.ds || ymdIST(Date.now()), c = S.cust;
+  if (S.period === "C" && c?.from && c?.to && c.from <= c.to) {
+    const to = c.to > last ? last : c.to, back = Math.max(0, Math.min(DAYS - 1, dsDiff(to, last))), n = Math.max(1, Math.min(DAYS - back, dsDiff(c.from, to) + 1));
+    return { n, back, from: DAILY[DAYS - back - n]?.ds || c.from, to, custom: true };
+  }
+  const n = PER[S.period]?.[0] || 7;
+  return { n, back: 0, from: DAILY[DAYS - n]?.ds, to: last, custom: false };
+}
+const PN = () => win().n, PB = () => win().back;
+function perLabel() { const w = win(); return w.custom ? `previous ${w.n} day${w.n === 1 ? "" : "s"}` : PER[S.period][1]; }
+/* "1 Dec – 14 Dec" for custom dates, "" otherwise: for page subtitles */
+function perRange() { const w = win(); return w.custom ? (w.from === w.to ? fmtD(w.from + "T00:00:00+05:30") : `${fmtD(w.from + "T00:00:00+05:30")} – ${fmtD(w.to + "T00:00:00+05:30")}`) : ""; }
+function range(n, back = 0) { const a = DAILY.slice(Math.max(0, DAYS - n - back), Math.max(0, DAYS - back)); return { days: a, units: sum(a.map(d => d.units)), rev: sum(a.map(d => d.rev)), ret: sum(a.map(d => d.ret)), canc: sum(a.map(d => d.canc)), orders: sum(a.map(d => d.orders)), cancelled: sum(a.map(d => d.cancelled)) }; }
+function skuRange(sku, n, back = 0) { const a = DAILY.slice(Math.max(0, DAYS - n - back), Math.max(0, DAYS - back)).map(d => d.rows.find(r => r.sku === sku) || { units: 0, rev: 0, ret: 0, canc: 0 }); return { units: sum(a.map(r => r.units)), rev: sum(a.map(r => r.rev)), ret: sum(a.map(r => r.ret)), canc: sum(a.map(r => r.canc)), series: a.map(r => r.units) }; }
+const cur = () => { const w = win(); return range(w.n, w.back); }, prev = () => { const w = win(); return range(w.n, w.n + w.back); };
 const geoFor = n => { const w = [1, 7, 30, 60].find(x => x >= n) || 60; return S.D.geo.filter(g => g.days === w).sort((a, b) => b.rev - a.rev); };
 
 /* ---------- ads maths ---------- */
@@ -106,8 +122,29 @@ const openInsights = () => insights();
 
 /* ---------- UI helpers ---------- */
 function delta(a, b, inverse) { if (!b) return `<span class="delta flat">${a ? "new" : "–"}</span>`; const x = (a - b) / b, good = inverse ? x <= 0 : x >= 0; return `<span class="delta ${Math.abs(x) < .005 ? "flat" : good ? "up" : "down"}">${x >= 0 ? "▲" : "▼"} ${Math.abs(x * 100).toFixed(1)}%</span>`; }
-function kpi(label, a, b, fmt = num, inverse = false, foot) { return `<div class="kpi"><span>${label}</span><b>${fmt(a)}</b><small>${b == null ? (foot || "") : delta(a, b, inverse) + (foot || fmt(b) + " " + PER[S.period][1])}</small></div>`; }
-function periodSeg() { return `<div class="seg" role="group" aria-label="Compare period">${["D", "W", "M", "Q"].map(p => `<button type="button" data-period="${p}" aria-pressed="${S.period === p}" title="${{ D: "Day", W: "Week", M: "30 days", Q: "60 days" }[p]}">${p}</button>`).join("")}</div>`; }
+function kpi(label, a, b, fmt = num, inverse = false, foot) { return `<div class="kpi"><span>${label}</span><b>${fmt(a)}</b><small>${b == null ? (foot || "") : delta(a, b, inverse) + (foot || fmt(b) + " " + perLabel())}</small></div>`; }
+function periodSeg() {
+  const seg = `<div class="seg" role="group" aria-label="Compare period">${["D", "W", "M", "Q", "C"].map(p => `<button type="button" data-period="${p}" aria-pressed="${S.period === p}" title="${{ D: "Day", W: "Week", M: "30 days", Q: "60 days", C: "Custom dates" }[p]}">${p === "C" ? "Custom" : p}</button>`).join("")}</div>`;
+  if (S.period !== "C") return seg;
+  const c = S.cust || {}, min = DAILY[0]?.ds || "", max = DAILY[DAYS - 1]?.ds || ymdIST(Date.now());
+  return `<div class="pp-row">${seg}<label class="f pp-d">From<input class="inp" type="date" id="perFrom" value="${esc(c.from || "")}" min="${min}" max="${max}"></label><label class="f pp-d">To<input class="inp" type="date" id="perTo" value="${esc(c.to || "")}" min="${min}" max="${max}"></label></div>`;
+}
+
+/* ---------- period pickers for pages whose figures come from the server ----------
+   S.pp[id] is the choice: a number of days or "custom"; S.pd[id] the custom { from, to }.
+   ppQS gives the query string; a custom choice without both dates (or with them the wrong way round) keeps the preset. */
+const ppGet = (id, def) => S.pp?.[id] ?? def;
+const ppDates = id => { const c = S.pd?.[id]; return c?.from && c?.to && c.from <= c.to ? c : null; };
+function ppQS(id, def) { const v = ppGet(id, def), c = ppDates(id); return v === "custom" && c ? `from=${c.from}&to=${c.to}` : `days=${v === "custom" ? def : v}`; }
+function ppDays(id, def) { const v = ppGet(id, def), c = ppDates(id); return v === "custom" ? (c ? dsDiff(c.from, c.to) + 1 : def) : v; }
+/* "last 30 days" or "1 Dec – 14 Dec", for notes */
+function ppText(id, def) { const v = ppGet(id, def), c = ppDates(id); if (v !== "custom" || !c) return `last ${v === "custom" ? def : v} days`; const f = x => fmtD(x + "T00:00:00+05:30"); return c.from === c.to ? f(c.from) : `${f(c.from)} – ${f(c.to)}`; }
+function ppSel(id, presets, def, { label = "", maxDays = 730 } = {}) {
+  const v = ppGet(id, def), c = S.pd?.[id] || {}, today = ymdIST(Date.now()), min = ymdIST(Date.now() - (maxDays - 1) * 864e5);
+  const sel = `<select class="inp" data-pp="${id}" data-def="${def}" aria-label="${esc(label || "Period")}" style="width:auto">${presets.map(([d, l]) => `<option value="${d}"${v === d ? " selected" : ""}>${l}</option>`).join("")}<option value="custom"${v === "custom" ? " selected" : ""}>Custom dates</option></select>`;
+  const dates = v === "custom" ? `<label class="f pp-d">From<input class="inp" type="date" data-pp-from="${id}" value="${esc(c.from || "")}" min="${min}" max="${today}"></label><label class="f pp-d">To<input class="inp" type="date" data-pp-to="${id}" value="${esc(c.to || "")}" min="${min}" max="${today}"></label>` : "";
+  return `<div class="pp-row">${label ? `<label class="f">${esc(label)}${sel}</label>` : sel}${dates}</div>`;
+}
 function head(title, sub, right = "") { return `<div class="ph"><div class="grow"><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>${right}</div>`; }
 function card(title, body, { sub = "", right = "", id = "" } = {}) { return `<section class="card"${id ? ` id="${id}"` : ""}><div class="hd"><h3>${title}</h3>${sub ? `<span class="sub">${sub}</span>` : ""}<div class="r">${right}</div></div>${body}</section>`; }
 function strip(items) { items = items.filter(Boolean); return items.length ? `<div class="strip">${items.map(i => `<div class="it ${i.t || ""}"><div><b>${i.h}</b><span>${i.p}</span></div></div>`).join("")}</div>` : ""; }

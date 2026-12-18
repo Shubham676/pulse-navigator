@@ -3,14 +3,14 @@ const ADP = {
   meta: { name: "Meta Ads", conn: "meta_ads", conv: "Purchases", per: "Cost per purchase", who: "Meta", sub: "Facebook and Instagram ads: spend, reach and results per campaign, from the Meta Ads API." },
   google: { name: "Google Ads", conn: "google_ads", conv: "Conversions", per: "Cost per conversion", who: "Google", sub: "Search, Shopping, Performance Max and YouTube ads: spend, clicks and conversions per campaign, from the Google Ads API." }
 };
-const adpDays = () => S.adpDays || 30;
+const adpQS = () => ppQS("adp", 30);
 function adpLoad(key, url) {
-  const d = adpDays(); S.adp = S.adp || {};
-  S.adp[key] = { loading: true, days: d };
-  api("GET", url + (url.includes("?") ? "&" : "?") + "days=" + d).then(r => { S.adp[key] = { ...r, days: d }; render(); }).catch(e => { S.adp[key] = { error: e.message, days: d }; render(); });
+  const q = adpQS(); S.adp = S.adp || {};
+  S.adp[key] = { loading: true, qs: q };
+  api("GET", url + (url.includes("?") ? "&" : "?") + q).then(r => { S.adp[key] = { ...r, qs: q }; render(); }).catch(e => { S.adp[key] = { error: e.message, qs: q }; render(); });
 }
-const adpGet = (key, url) => { const x = S.adp?.[key]; if (!x || x.days !== adpDays()) { adpLoad(key, url); return S.adp[key]; } return x; };
-const adpPeriod = () => `<select class="inp" id="adpDays" aria-label="Period">${[[7, "Last 7 days"], [14, "Last 14 days"], [30, "Last 30 days"], [60, "Last 60 days"], [90, "Last 90 days"]].map(([v, l]) => `<option value="${v}"${adpDays() === v ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+const adpGet = (key, url) => { const x = S.adp?.[key]; if (!x || x.qs !== adpQS()) { adpLoad(key, url); return S.adp[key]; } return x; };
+const adpPeriod = () => ppSel("adp", [[7, "Last 7 days"], [14, "Last 14 days"], [30, "Last 30 days"], [60, "Last 60 days"], [90, "Last 90 days"]], 30, { label: "" });
 const ratio = (a, b) => b ? a / b : null;
 const xr = v => v == null ? "–" : v.toFixed(2) + "×";
 const dfmt = d => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
@@ -24,7 +24,7 @@ function adpPlatformPage(p) {
   if (R.error) return top + card("Couldn't load", `<p class="note">${esc(R.error)}</p>`);
   const T = R.totals, P = R.prev, conn = R.connection;
   if (!conn && !T.spend && !R.campaigns.length) return top + card(`Connect ${C.name}`, `<p class="note" style="margin-top:0">${C.name} isn't connected yet. Once it is, spend, clicks and ${C.conv.toLowerCase()} per campaign appear here and update every few hours.</p><a class="btn pri" href="#connections-${C.conn}">Connect ${C.name}</a> <button type="button" class="btn ghost" data-act="helpopen" data-q="How do I connect ${C.name}?">How to connect</button>`);
-  const days = R.days, vs = ` the ${days} days before`;
+  const days = R.days, vs = ` the ${days} day${days === 1 ? "" : "s"} before`;
   const k = (l, a, b, f, inv, foot) => kpi(l, a, b || null, f, inv, b ? ` vs ${f(b)}${vs}` : foot || "");
   const status = conn ? `${conn.status === "connected" ? "" : `<div class="lcd" style="margin-bottom:12px"><b>Connection needs attention:</b> ${esc(conn.message || "")} <a href="#connections-${C.conn}">Open connection</a></div>`}` : "";
   const cpm = T.impressions ? T.spend / T.impressions * 1000 : null;
@@ -67,7 +67,7 @@ VIEWS["ads-channels"] = () => {
     ${kpi("ROAS", ratio(storeRev, spend), null, xr, false, `sales you can see; ${xr(ratio(value, spend))} as the platforms report it`)}</div>`;
   const lbl = R.daily.map(d => dfmt(d.d));
   const chart = card("Spend by day", lineChart([{ name: "Amazon", values: R.daily.map(d => Math.round(d.amazon)) }, { name: "Meta", values: R.daily.map(d => Math.round(d.meta)), area: false }, { name: "Google", values: R.daily.map(d => Math.round(d.google)), area: false }], lbl, { fmt: compact, label: "Ad spend by channel and day" }));
-  const share = spend ? card("Share of spend", donut(ch.filter(c => c.spend > 0).map(c => ({ l: c.name, v: c.spend, f: inr })), { center: inr(spend), sub: `${R.days} days`, label: "Share of ad spend" })) : "";
+  const share = spend ? card("Share of spend", donut(ch.filter(c => c.spend > 0).map(c => ({ l: c.name, v: c.spend, f: inr })), { center: inr(spend), sub: R.custom ? ppText("adp", 30) : `${R.days} days`, label: "Share of ad spend" })) : "";
   const rows = ch.map(c => [
     { v: c.name, h: `<a href="#${c.page}"><b>${esc(c.name)}</b></a><br><small class="note">${c.connected ? esc(c.source) : "Not connected"}</small>` },
     N(c.spend, inr), { v: c.prevSpend ? (c.spend - c.prevSpend) / c.prevSpend : "", h: c.prevSpend ? delta(c.spend, c.prevSpend, true) : "–" },

@@ -5,13 +5,13 @@ async function loadShop() { try { S.shop = await api("GET", "/api/shopify"); } c
 
 function shopDays(daily) {
   const by = new Map(daily.map(d => [String(d.d).slice(0, 10), d])), out = [], today = ymdIST(Date.now());
-  for (let i = 119; i >= 0; i--) {
+  for (let i = DAYS - 1; i >= 0; i--) {
     const k = ymdIST(new Date(today + "T12:00:00Z").getTime() - i * 864e5 - 330 * 6e4), d = by.get(k);
     out.push({ date: k, orders: d?.orders || 0, cancelled: d?.cancelled || 0, cod: d?.cod || 0, net: d?.net || 0, total: d?.total || 0, discounts: d?.discounts || 0, shipping: d?.shipping || 0 });
   }
   return out;
 }
-const shopRange = (days, n, back = 0) => { const a = days.slice(days.length - n - back, days.length - back), t = k => sum(a.map(d => d[k])); return { orders: t("orders"), cancelled: t("cancelled"), cod: t("cod"), net: t("net"), total: t("total"), discounts: t("discounts"), shipping: t("shipping") }; };
+const shopRange = (days, n, back = 0) => { const a = days.slice(Math.max(0, days.length - n - back), Math.max(0, days.length - back)), t = k => sum(a.map(d => d[k])); return { orders: t("orders"), cancelled: t("cancelled"), cod: t("cod"), net: t("net"), total: t("total"), discounts: t("discounts"), shipping: t("shipping") }; };
 
 VIEWS["analytics-shopify"] = () => {
   if (!S.shop) { loadShop(); return `<div class="empty">Loading…</div>`; }
@@ -19,13 +19,13 @@ VIEWS["analytics-shopify"] = () => {
   if (X.error) return head("Shopify store", "") + `<section class="card empty-state"><h3>Could not load Shopify data</h3><p>${esc(X.error)}</p></section>`;
   if (!X.connected) return head("Shopify store", "Sales from your own website, next to your marketplace data.")
     + `<section class="card empty-state"><h3>Connect your Shopify store</h3><p style="margin:0;color:var(--ink2);max-width:62ch">Pulse Navigator reads orders, discount codes, COD and prepaid mix, products and stock from Shopify every few hours. It never changes anything in your store.</p><div><a class="btn pri" href="#connections-shopify">Connect Shopify</a></div></section>`;
-  const st = X.store, days = shopDays(X.daily), n = PER[S.period][0], a = shopRange(days, n), b = shopRange(days, n, n);
+  const st = X.store, days = shopDays(X.daily), W = win(), n = W.n, a = shopRange(days, n, W.back), b = shopRange(days, n, n + W.back);
   const aov = r => r.orders ? r.net / r.orders : 0, sync = st.lastSync ? `Synced ${fmtDT(st.lastSync)}` : "First sync running";
   if (!st.lastSync && !X.daily.length) return head(esc(st.name || "Shopify store"), esc(st.domain || st.shop))
     + `<section class="card empty-state"><h3>First sync in progress</h3><p style="margin:0;color:var(--ink2)">Pulling orders and products from Shopify. This usually takes a few minutes.</p><div><button type="button" class="btn" data-act="shoprefresh">Check again</button></div></section>`;
   const lowStock = X.stock.filter(v => v.status === "ACTIVE" && v.units30 > 0 && v.inventory != null && v.inventory < v.units30 / 30 * 14);
   const repeatPct = X.repeat?.customers ? X.repeat.repeaters / X.repeat.customers : 0;
-  return head(esc(st.name || "Shopify store"), `${esc(st.domain || st.shop)} · ${sync} · compared with the ${PER[S.period][1]}`, `<div style="display:flex;gap:8px;align-items:center">${periodSeg()}<button type="button" class="btn sm" data-act="shoprefresh">Refresh</button></div>`)
+  return head(esc(st.name || "Shopify store"), `${esc(st.domain || st.shop)} · ${sync} ·${W.custom ? " " + perRange() + "," : ""} compared with the ${perLabel()}`, `<div style="display:flex;gap:8px;align-items:center">${periodSeg()}<button type="button" class="btn sm" data-act="shoprefresh">Refresh</button></div>`)
     + strip([
       st.error ? { t: "bad", h: "Sync needs attention", p: `${esc(st.error)} <a href="#connections-shopify">Open the Shopify connection</a>` } : null,
       b.net ? { t: a.net >= b.net ? "ok" : "bad", h: `Net sales ${a.net >= b.net ? "up" : "down"} ${pct(Math.abs(a.net - b.net) / b.net)}`, p: `${inr(a.net)} against ${inr(b.net)}.` } : null,

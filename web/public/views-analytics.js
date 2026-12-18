@@ -12,13 +12,13 @@ function healthCards() {
 
 VIEWS["analytics-home"] = () => {
   if (!hasData()) return emptyPage(`Welcome, ${esc(S.me.user.name.split(" ")[0])}`, "Your sales, ads and stock in one place.");
-  const a = cur(), b = prev(), n = PER[S.period][0], hr = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" })) % 24;
+  const a = cur(), b = prev(), n = PN(), B = PB(), W = win(), hr = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" })) % 24;
   const todayUnits = DAILY[DAYS - 1].units, hours = HOURLY.map(h => h / Math.max(1, sum(HOURLY)) * todayUnits);
-  const top = SKUS.map(s => ({ s, ...skuRange(s.sku, n) })).filter(x => x.rev).sort((x, y) => y.rev - x.rev).slice(0, 5);
+  const top = SKUS.map(s => ({ s, ...skuRange(s.sku, n, B) })).filter(x => x.rev).sort((x, y) => y.rev - x.rev).slice(0, 5);
   const sh = (S.D.health?.metrics.shipping || []).filter(m => m[2] === "<" ? m[1] >= m[3] : m[1] <= m[3]);
   const lowStock = SKUS.filter(s => s.daily > 0 && (s.fba + s.fbm) / (s.daily * 7) < 2), ins = openInsights().length;
   const greet = hr < 12 ? "morning" : hr < 17 ? "afternoon" : "evening";
-  return head(`Good ${greet}, ${esc(S.me.user.name.split(" ")[0])}`, `${esc(S.D.org.name)} on ${esc(S.D.org.marketplace)}, compared with the ${PER[S.period][1]}.`, periodSeg())
+  return head(`Good ${greet}, ${esc(S.me.user.name.split(" ")[0])}`, `${esc(S.D.org.name)} on ${esc(S.D.org.marketplace)}, ${W.custom ? perRange() + ", " : ""}compared with the ${perLabel()}.`, periodSeg())
     + strip([
       b.rev ? { t: a.rev >= b.rev ? "ok" : "bad", h: `Revenue ${a.rev >= b.rev ? "up" : "down"} ${pct(Math.abs(a.rev - b.rev) / b.rev)}`, p: `${inr(a.rev)} against ${inr(b.rev)}.` } : null,
       S.D.health ? (sh.length ? { t: "bad", h: `${sh.length} account health metric${sh.length > 1 ? "s" : ""} off target`, p: sh.map(m => m[0]).join(", ") + "." } : { t: "ok", h: "Account health is on target", p: "All shipping metrics inside limits." }) : null,
@@ -35,48 +35,49 @@ function orderRows(list) { return list.map(o => { const s = skuOf(o.sku); return
 
 VIEWS["analytics-shipped"] = () => {
   if (!S.D.daily.length) return emptyPage("Shipped orders", "Orders, units and revenue shipped in the period.");
-  const a = cur(), b = prev(), n = PER[S.period][0], wk = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const skus = SKUS.map(s => ({ s, ...skuRange(s.sku, n) })).filter(x => x.units).sort((x, y) => y.rev - x.rev);
+  const a = cur(), b = prev(), n = PN(), B = PB(), W = win(), wk = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const skus = SKUS.map(s => ({ s, ...skuRange(s.sku, n, B) })).filter(x => x.units).sort((x, y) => y.rev - x.rev);
   const adByDay = new Map(S.D.adDaily.map(d => [d.d, d.sales]));
   const share = wk.map((_, i) => { const days = DAILY.slice(-28).filter(d => ((d.date.getDay() + 6) % 7) === i), tot = sum(days.map(d => d.rev)), ad = sum(days.map(d => adByDay.get(d.ds) || 0)); return tot ? Math.min(1, ad / tot) : 0; });
-  const w = [1, 7, 30, 60].find(x => x >= n) || 60, sp = S.D.splits.filter(x => x.days === w);
+  const w = [1, 7, 30, 60].find(x => x >= n) || 60, sp = S.D.splits.filter(x => x.days === w), fixed = W.custom ? `, last ${w} day${w > 1 ? "s" : ""}` : "";
+  const ser = W.custom ? a.days : DAILY.slice(-Math.max(n, 7));
   const geo = geoFor(n);
-  return head("Shipped orders", "Orders, units and revenue in the period, excluding cancellations.", periodSeg())
+  return head("Shipped orders", `Orders, units and revenue in the period${W.custom ? " (" + perRange() + ")" : ""}, excluding cancellations.`, periodSeg())
     + `<div class="kpis">${kpi("Orders", a.orders, b.orders)}${kpi("Units", a.units, b.units)}${kpi("Revenue", a.rev, b.rev, inr)}${kpi("Average order value", a.orders ? a.rev / a.orders : 0, b.orders ? b.rev / b.orders : 0, inr)}</div>`
-    + `<div class="grid g2">${card("Units sold", lineChart([{ name: "Units", values: DAILY.slice(-Math.max(n, 7)).map(d => d.units) }], DAILY.slice(-Math.max(n, 7)).map(d => fmtD(d.date)), { label: "Units sold per day" }))}
+    + `<div class="grid g2">${card("Units sold", lineChart([{ name: "Units", values: ser.map(d => d.units) }], ser.map(d => fmtD(d.date)), { label: "Units sold per day" }))}
       ${card("Average selling price", skus.length ? barChart(skus.slice(0, 8).map(x => ({ l: x.s.sku.length > 12 ? x.s.sku.slice(-12) : x.s.sku, v: x.rev / x.units })), { fmt: v => "₹" + compact(v), label: "Average selling price by SKU" }) : `<p class="note">No sales in this period.</p>`)}</div>`
-    + `<div class="grid g3">${card("Geographical contribution", geo.length ? hbars(geo.slice(0, 9).map(g => ({ l: g.state, v: g.rev })), v => inr(v)) : `<p class="note">No orders in this period.</p>`, { sub: "Revenue by state" })}
+    + `<div class="grid g3">${card("Geographical contribution", geo.length ? hbars(geo.slice(0, 9).map(g => ({ l: g.state, v: g.rev })), v => inr(v)) : `<p class="note">No orders in this period.</p>`, { sub: "Revenue by state" + fixed })}
       ${card("Ad vs organic sales", S.D.adDaily.length ? hbars(wk.map((d, i) => ({ l: d, v: share[i] })), v => pct(v, 0) + " ad") : need("Upload a campaign report to split ad and organic sales.", "ads"), { sub: "Share of sales from ads by weekday, last 4 weeks" })}
-      ${card("Customers and fulfilment", donut([{ l: "Consumers", v: sum(sp.filter(x => !x.is_business).map(x => x.orders)) }, { l: "Business buyers", v: sum(sp.filter(x => x.is_business).map(x => x.orders)) }], { center: num(sum(sp.map(x => x.orders))), sub: "orders" }) + `<div style="height:12px"></div>` + donut([{ l: "Fulfilled by Amazon", v: sum(sp.filter(x => x.fulfillment === "Amazon").map(x => x.orders)) }, { l: "Self shipped", v: sum(sp.filter(x => x.fulfillment === "Merchant").map(x => x.orders)) }, { l: "Shopify store", v: sum(sp.filter(x => x.fulfillment === "Shopify").map(x => x.orders)) }], { center: "Orders", sub: "by channel and fulfilment" }))}</div>`
+      ${card("Customers and fulfilment", donut([{ l: "Consumers", v: sum(sp.filter(x => !x.is_business).map(x => x.orders)) }, { l: "Business buyers", v: sum(sp.filter(x => x.is_business).map(x => x.orders)) }], { center: num(sum(sp.map(x => x.orders))), sub: "orders" }) + `<div style="height:12px"></div>` + donut([{ l: "Fulfilled by Amazon", v: sum(sp.filter(x => x.fulfillment === "Amazon").map(x => x.orders)) }, { l: "Self shipped", v: sum(sp.filter(x => x.fulfillment === "Merchant").map(x => x.orders)) }, { l: "Shopify store", v: sum(sp.filter(x => x.fulfillment === "Shopify").map(x => x.orders)) }], { center: "Orders", sub: "by channel and fulfilment" }), { sub: fixed.slice(2) })}</div>`
     + card("SKU-wise performance", table([{ l: "Product", left: true }, "Units", "Revenue", "Avg. selling price", "Return rate", "Cancel rate"], skus.map(x => [prod(x.s), N(x.units), N(x.rev, inr), N(x.rev / x.units, inr), N(x.units ? x.ret / x.units : 0, v => pct(v)), N(x.units + x.canc ? x.canc / (x.units + x.canc) : 0, v => pct(v))]), { name: "sku-performance" }), { right: copyBtn() })
     + card("Order report", table([{ l: "Order ID", left: true }, { l: "Product", left: true }, "Status", "Item price", "Units", "Ordered", { l: "Fulfilment", left: true }, { l: "State", left: true }], orderRows(S.D.orders.slice(0, 200)), { name: "orders" }), { right: copyBtn(), sub: "Latest 200 order lines. Pending orders show no price until Amazon confirms it." });
 };
 
 VIEWS["analytics-cancelled"] = () => {
   if (!S.D.daily.length) return emptyPage("Cancellations", "Cancelled orders by category, SKU and order.");
-  const a = cur(), b = prev(), n = PER[S.period][0], cats = [...new Set(SKUS.map(s => s.cat))];
-  const since = Date.now() - n * 864e5, os = S.D.orders.filter(o => o.status === "Cancelled" && new Date(o.purchased_at).getTime() >= since);
-  return head("Cancellations", "Cancelled orders by category, SKU and order.", periodSeg())
+  const a = cur(), b = prev(), n = PN(), B = PB(), W = win(), cats = [...new Set(SKUS.map(s => s.cat))];
+  const os = S.D.orders.filter(o => { const d = ymdIST(o.purchased_at); return o.status === "Cancelled" && d >= W.from && d <= W.to; });
+  return head("Cancellations", `Cancelled orders by category, SKU and order${W.custom ? ", " + perRange() : ""}.`, periodSeg())
     + `<div class="kpis">${kpi("Orders placed", a.orders + a.cancelled, b.orders + b.cancelled)}${kpi("Cancelled orders", a.cancelled, b.cancelled, num, true)}${kpi("Cancelled units", a.canc, b.canc, num, true)}${kpi("Cancellation rate", a.orders + a.cancelled ? a.cancelled / (a.orders + a.cancelled) : 0, b.orders + b.cancelled ? b.cancelled / (b.orders + b.cancelled) : 0, v => pct(v), true)}</div>`
     + `<div class="grid g21">${card("Cancelled order report", table([{ l: "Order ID", left: true }, { l: "Product", left: true }, "Units", "Ordered", { l: "Fulfilment", left: true }, { l: "State", left: true }], os.map(o => [o.order_id, prod(skuOf(o.sku)), o.quantity, { v: new Date(o.purchased_at).getTime(), h: fmtDT(o.purchased_at), csv: fmtDT(o.purchased_at) }, o.fulfillment === "Amazon" ? "Fulfilled by Amazon" : o.fulfillment === "Shopify" ? "Shopify store" : "Self shipped", o.ship_state || "–"]), { name: "cancelled-orders", empty: "No cancellations among the latest orders in this period." }), { right: copyBtn() })}
-      ${card("Category-wise cancels", hbars(cats.map(c => ({ l: c, v: sum(SKUS.filter(s => s.cat === c).map(s => skuRange(s.sku, n).canc)) })), num, "var(--c4)"))}</div>`
-    + card("Cancelled units by SKU", table([{ l: "Product", left: true }, "Cancelled units", "Value at list price", "Cancel rate"], SKUS.map(s => ({ s, ...skuRange(s.sku, n) })).filter(x => x.canc).sort((x, y) => y.canc - x.canc).map(x => [prod(x.s), x.canc, N(x.s.price ? x.canc * x.s.price : null, inr), N(x.canc / (x.units + x.canc), v => pct(v))]), { name: "cancel-by-sku", empty: "No cancellations in this period." }), { right: copyBtn() });
+      ${card("Category-wise cancels", hbars(cats.map(c => ({ l: c, v: sum(SKUS.filter(s => s.cat === c).map(s => skuRange(s.sku, n, B).canc)) })), num, "var(--c4)"))}</div>`
+    + card("Cancelled units by SKU", table([{ l: "Product", left: true }, "Cancelled units", "Value at list price", "Cancel rate"], SKUS.map(s => ({ s, ...skuRange(s.sku, n, B) })).filter(x => x.canc).sort((x, y) => y.canc - x.canc).map(x => [prod(x.s), x.canc, N(x.s.price ? x.canc * x.s.price : null, inr), N(x.canc / (x.units + x.canc), v => pct(v))]), { name: "cancel-by-sku", empty: "No cancellations in this period." }), { right: copyBtn() });
 };
 
 VIEWS["analytics-returns"] = () => {
   if (!S.D.returns.length && !S.D.dayReturns.length) return head("Returns", "What comes back, from where, and why.") + need("Upload the FBA customer returns report and the seller-fulfilled returns report to see returns.", "returns");
-  const a = cur(), b = prev(), n = PER[S.period][0], cats = [...new Set(SKUS.map(s => s.cat))], since = ymdIST(Date.now() - (n - 1) * 864e5);
-  const rs = S.D.returns.filter(r => r.returned_at >= since), reasons = {}, states = {};
+  const a = cur(), b = prev(), n = PN(), B = PB(), W = win(), cats = [...new Set(SKUS.map(s => s.cat))];
+  const rs = S.D.returns.filter(r => { const d = String(r.returned_at).slice(0, 10); return d >= W.from && d <= W.to; }), reasons = {}, states = {};
   rs.forEach(r => { reasons[r.reason || "Not given"] = (reasons[r.reason || "Not given"] || 0) + r.quantity; if (r.ship_state) states[r.ship_state] = (states[r.ship_state] || 0) + r.quantity; });
-  const topR = Object.entries(reasons).sort((x, y) => y[1] - x[1]), rows = SKUS.map(s => ({ s, ...skuRange(s.sku, n) })).filter(x => x.ret).sort((x, y) => y.ret - x.ret);
+  const topR = Object.entries(reasons).sort((x, y) => y[1] - x[1]), rows = SKUS.map(s => ({ s, ...skuRange(s.sku, n, B) })).filter(x => x.ret).sort((x, y) => y.ret - x.ret);
   const refunds = sum(rs.map(r => r.refund)), carriers = {}; rs.forEach(r => { if (r.carrier) carriers[r.carrier] = (carriers[r.carrier] || 0) + 1; });
   const topCarrier = Object.entries(carriers).sort((x, y) => y[1] - x[1])[0], paidBuyer = rs.filter(r => /customer|buyer/i.test(r.label_paid_by || "")).length, withLabel = rs.filter(r => r.label_paid_by).length;
-  return head("Returns", "What comes back, from where, and why.", periodSeg())
+  return head("Returns", `What comes back, from where, and why${W.custom ? ", " + perRange() : ""}.`, periodSeg())
     + strip([topR[0] ? { t: "bad", h: `${esc(topR[0][0])} is the top reason`, p: `${pct(topR[0][1] / Math.max(1, sum(topR.map(x => x[1]))), 0)} of returned units in this period.` } : null, rows[0] ? { t: "warn", h: `${esc(rows[0].s.name)} returns most`, p: `${rows[0].ret} units, ${pct(rows[0].ret / Math.max(1, rows[0].units))} return rate.` } : null])
     + `<div class="kpis">${kpi("Returned units", a.ret, b.ret, num, true)}${kpi("Refund amount", refunds, null, inr, false, "for returns in this period")}${kpi("Return rate", a.units ? a.ret / a.units : 0, b.units ? b.ret / b.units : 0, v => pct(v), true)}</div>`
     + `<div class="grid g3">${card("Return reasons", topR.length ? hbars(topR.slice(0, 8).map(([l, v]) => ({ l, v })), num, "var(--c4)") : `<p class="note">No returns in this period.</p>`)}
       ${card("Returns by state", Object.keys(states).length ? hbars(Object.entries(states).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([l, v]) => ({ l, v })), num) : `<p class="note">States show once the matching orders are uploaded.</p>`)}
-      ${card("Category-wise returns", hbars(cats.map(c => ({ l: c, v: sum(SKUS.filter(s => s.cat === c).map(s => skuRange(s.sku, n).ret)) })), num, "var(--c3)"))}</div>`
+      ${card("Category-wise returns", hbars(cats.map(c => ({ l: c, v: sum(SKUS.filter(s => s.cat === c).map(s => skuRange(s.sku, n, B).ret)) })), num, "var(--c3)"))}</div>`
     + `<div class="grid g3">${card("Claims and carriers", `<div class="metric"><span>A-to-Z claims</span><b>${rs.filter(r => r.a_to_z).length}</b></div><div class="metric"><span>Return label paid by buyer</span><b>${withLabel ? pct(paidBuyer / withLabel, 0) : "–"}</b></div><div class="metric"><span>Top carrier</span><b>${topCarrier ? esc(topCarrier[0]) : "–"}</b></div>`, { sub: "Seller-fulfilled returns" })}
       <div style="grid-column:span 2;min-width:0">${card("SKU-wise returns", table([{ l: "Product", left: true }, "Returned units", "Units sold", "Return rate"], rows.map(x => [prod(x.s), x.ret, x.units, N(x.units ? x.ret / x.units : null, v => pct(v))]), { name: "returns-by-sku", max: 330, empty: "No returns in this period." }), { right: copyBtn() })}</div></div>`
     + card("Return orders report", table([{ l: "Order ID", left: true }, { l: "Product", left: true }, "Status", "Refund", "Units", "Returned", { l: "Reason", left: true }], rs.map(r => [r.order_id, prod(skuOf(r.sku)), pill(r.status || "–", /refund|closed|approved|returned/i.test(r.status || "") ? "ok" : "warn"), N(r.refund, inr), r.quantity, { v: r.returned_at, h: fmtD(r.returned_at) }, r.reason || "–"]), { name: "return-orders", empty: "No returns in this period." }), { right: copyBtn() });
@@ -104,12 +105,12 @@ VIEWS["analytics-promotions"] = () => {
 
 VIEWS["analytics-analysis"] = () => {
   if (!S.D.daily.length) return emptyPage("Sales analysis", "Where, when and what sells.");
-  const n = PER[S.period][0], a = cur(), wk = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], dow = wk.map((_, i) => sum(DAILY.slice(-Math.max(n, 28)).filter(d => d.date.getDay() === i).map(d => d.units)));
-  const worst = SKUS.map(s => ({ s, ...skuRange(s.sku, n) })).filter(x => x.canc + x.ret).sort((x, y) => (y.canc + y.ret) - (x.canc + x.ret)).slice(0, 5);
-  return head("Sales analysis", "Where, when and what sells, and what comes back.", periodSeg())
-    + `<div class="grid g3">${card("Units sold by category", hbars([...new Set(SKUS.map(s => s.cat))].map(c => ({ l: c, v: sum(SKUS.filter(s => s.cat === c).map(s => skuRange(s.sku, n).units)) })).sort((x, y) => y.v - x.v)), { sub: num(a.units) + " units" })}
-      ${card("Day of the week", barChart(wk.map((d, i) => ({ l: d, v: dow[i] })), { h: 200, label: "Units by weekday" }), { sub: n < 28 ? "Last 4 weeks" : "" })}
-      ${card("Geographical contribution", hbars(geoFor(n).slice(0, 8).map(g => ({ l: g.state, v: g.orders })), num), { sub: "Orders by state" })}</div>`
+  const n = PN(), B = PB(), W = win(), a = cur(), wk = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], dowDays = W.custom ? a.days : DAILY.slice(-Math.max(n, 28)), dow = wk.map((_, i) => sum(dowDays.filter(d => d.date.getDay() === i).map(d => d.units)));
+  const worst = SKUS.map(s => ({ s, ...skuRange(s.sku, n, B) })).filter(x => x.canc + x.ret).sort((x, y) => (y.canc + y.ret) - (x.canc + x.ret)).slice(0, 5);
+  return head("Sales analysis", `Where, when and what sells, and what comes back${W.custom ? ", " + perRange() : ""}.`, periodSeg())
+    + `<div class="grid g3">${card("Units sold by category", hbars([...new Set(SKUS.map(s => s.cat))].map(c => ({ l: c, v: sum(SKUS.filter(s => s.cat === c).map(s => skuRange(s.sku, n, B).units)) })).sort((x, y) => y.v - x.v)), { sub: num(a.units) + " units" })}
+      ${card("Day of the week", barChart(wk.map((d, i) => ({ l: d, v: dow[i] })), { h: 200, label: "Units by weekday" }), { sub: W.custom ? perRange() : n < 28 ? "Last 4 weeks" : "" })}
+      ${card("Geographical contribution", hbars(geoFor(n).slice(0, 8).map(g => ({ l: g.state, v: g.orders })), num), { sub: "Orders by state" + (W.custom ? `, last ${[1, 7, 30, 60].find(x => x >= n) || 60} days` : "") })}</div>`
     + `<div class="grid g21">${card("Trends", lineChart([{ name: "Units", values: DAILY.slice(-60).map(d => d.units) }, { name: "Returned units", values: DAILY.slice(-60).map(d => d.ret), area: false }], DAILY.slice(-60).map(d => fmtD(d.date)), { label: "Units and returns, 60 days" }), { sub: "Last 60 days" })}
       ${card("Top cancelled and returned SKUs", worst.length ? hbars(worst.map(x => ({ l: x.s.name, v: x.canc + x.ret })), num, "var(--c4)") : `<p class="note">None in this period.</p>`)}</div>`
     + card("Weekly summary", table([{ l: "Week", left: true }, "Orders", "Units", "Revenue", "Returned units", "Cancelled units"], [0, 1, 2, 3, 4, 5].map(w => { const r = range(7, w * 7); return [`${fmtD(r.days[0].date)} – ${fmtD(r.days[6].date)}`, r.orders, r.units, N(r.rev, inr), r.ret, r.canc]; }), { name: "weekly-summary" }), { right: copyBtn() });
@@ -181,8 +182,8 @@ VIEWS["analytics-pim"] = () => {
 /* ---------- business ---------- */
 VIEWS["analytics-standard"] = () => {
   if (!S.D.daily.length) return emptyPage("Standard report", "Daily business figures.");
-  const days = DAILY.slice(-30), T = { units: ["Units sold vs units returned", d => d.units, d => d.ret, num], revenue: ["Revenue vs cancelled units", d => d.rev, d => d.canc, inr], orders: ["Orders vs cancelled orders", d => d.orders, d => d.cancelled, num] }[S.stdType];
-  return head("Standard report", "Daily business figures for the last 30 days.", `<label class="f">Report type<select class="sel" id="stdType">${[["units", "Units sold vs units returned"], ["revenue", "Revenue vs cancelled units"], ["orders", "Orders vs cancelled orders"]].map(([v, l]) => `<option value="${v}"${v === S.stdType ? " selected" : ""}>${l}</option>`).join("")}</select></label>`)
+  const sv = ppGet("std", 30), sc = ppDates("std"), days = sv === "custom" && sc ? DAILY.filter(d => d.ds >= sc.from && d.ds <= sc.to) : DAILY.slice(-(sv === "custom" ? 30 : sv)), T = { units: ["Units sold vs units returned", d => d.units, d => d.ret, num], revenue: ["Revenue vs cancelled units", d => d.rev, d => d.canc, inr], orders: ["Orders vs cancelled orders", d => d.orders, d => d.cancelled, num] }[S.stdType];
+  return head("Standard report", `Daily business figures, ${ppText("std", 30)}.`, `<div class="pp-row">${ppSel("std", [[7, "Last 7 days"], [30, "Last 30 days"], [60, "Last 60 days"], [90, "Last 90 days"]], 30, { label: "Period", maxDays: DAYS })}<label class="f">Report type<select class="sel" id="stdType">${[["units", "Units sold vs units returned"], ["revenue", "Revenue vs cancelled units"], ["orders", "Orders vs cancelled orders"]].map(([v, l]) => `<option value="${v}"${v === S.stdType ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>`)
     + card("Business chart", barChart(days.map(d => ({ l: fmtD(d.date), v: T[1](d) })), { line: S.stdType === "revenue" ? null : days.map(T[2]), label: T[0] }) + `<div class="legend"><span><i style="background:var(--c1)"></i>${T[0].split(" vs ")[0]}</span>${S.stdType === "revenue" ? "" : `<span><i style="background:var(--c2)"></i>${T[0].split(" vs ")[1]}</span>`}</div>`)
     + card("Reports", table([{ l: "Date", left: true }, T[0].split(" vs ")[0], T[0].split(" vs ")[1]], [...days].reverse().map(d => [{ v: d.date.getTime(), h: fmtD(d.date), csv: d.ds }, N(T[1](d), T[3]), N(T[2](d))]), { name: "standard-report" }), { right: copyBtn() });
 };

@@ -23,7 +23,7 @@ const shpNoData = title => head(title, "Shipments from your shipping partners.")
 
 VIEWS["orders-shipments"] = () => {
   const f = S.shpF || (S.shpF = { days: 30, group: "all", source: "all", courier: "", q: "", page: 1 });
-  const url = "/api/shipping/shipments?" + new URLSearchParams({ days: f.days, group: f.group, source: f.source, courier: f.courier, q: f.q, page: f.page });
+  const url = "/api/shipping/shipments?" + ppQS("shp", 30) + "&" + new URLSearchParams({ group: f.group, source: f.source, courier: f.courier, q: f.q, page: f.page });
   const D = shpFetch("shpD", url), st = S.shpD || {};
   if (!D) return head("Shipments", "") + `<div class="empty">${st.error ? esc(st.error) : "Loading shipments…"}</div>`;
   if (!D.sources.length) return shpNoData("Shipments");
@@ -31,7 +31,7 @@ VIEWS["orders-shipments"] = () => {
   const filters = `<form id="shpForm" class="card ordbar">
       ${shpSel("shpSource", "Shipping partner", [["all", "All partners"], ...D.sources.map(s => [s.id, s.name])], f.source)}
       ${shpSel("shpCourier", "Courier", [["", "All couriers"], ...D.couriers.map(x => [x, x])], f.courier)}
-      ${shpSel("shpDays", "Shipped in", SHP_DAYS, f.days)}
+      ${ppSel("shp", SHP_DAYS, 30, { label: "Shipped in" })}
       <label class="f grow">Search<input class="inp" id="shpQ" type="search" value="${esc(f.q)}" placeholder="AWB, order number, courier or location"></label>
       <button class="btn pri" type="submit">Search</button></form>`;
   const kpis = `<div class="kpis">${[["Shipments", num(c.total), `${num(c.in_transit + c.out_for_delivery + c.pending_pickup)} on the way`], ["Delivered", num(c.delivered), c.delivered + c.rto ? pct(c.delivered / (c.delivered + c.rto)) + " of completed" : ""],
@@ -64,13 +64,13 @@ VIEWS["orders-shipments"] = () => {
 
 VIEWS["orders-metrics"] = () => {
   const f = S.metF || (S.metF = { days: 30, source: "all", by: "company" });
-  const url = "/api/shipping/metrics?" + new URLSearchParams({ days: f.days, source: f.source, by: f.by });
+  const url = "/api/shipping/metrics?" + ppQS("met", 30) + "&" + new URLSearchParams({ source: f.source, by: f.by });
   const D = shpFetch("metD", url), st = S.metD || {};
   if (!D) return head("Courier metrics", "") + `<div class="empty">${st.error ? esc(st.error) : "Working out courier performance…"}</div>`;
   if (!D.sources.length) return shpNoData("Courier metrics");
   const T = D.total, C = D.couriers, days = v => v == null ? "–" : v.toFixed(1) + " days", rupees = v => v == null ? "–" : inr(v, 0);
   const controls = `<div class="card ordbar">
-      <div class="f"><span class="note" style="margin:0 0 4px;display:block">Shipped in</span><div class="seg" role="group" aria-label="Period">${[[7, "7 days"], [30, "30 days"], [90, "90 days"], [365, "1 year"]].map(([v, l]) => `<button type="button" data-act="metdays" data-v="${v}" aria-pressed="${f.days === v}">${l}</button>`).join("")}</div></div>
+      ${ppSel("met", [[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [365, "Last year"]], 30, { label: "Shipped in" })}
       ${shpSel("metSource", "Shipping partner", [["all", "All partners"], ...D.sources.map(s => [s.id, s.name])], f.source)}
       <div class="f"><span class="note" style="margin:0 0 4px;display:block">Group by</span><div class="seg" role="group" aria-label="Group by">${[["company", "Courier company"], ["service", "Courier service"]].map(([v, l]) => `<button type="button" data-act="metby" data-v="${v}" aria-pressed="${f.by === v}">${l}</button>`).join("")}</div></div></div>`;
   if (!T.shipments) return head("Courier metrics", "How each courier performs for you.") + controls + `<section class="card empty-state"><h3>No shipments in this period</h3><p style="margin:0;color:var(--ink2)">Pick a longer period or another partner.</p></section>`;

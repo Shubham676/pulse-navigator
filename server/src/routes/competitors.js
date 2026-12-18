@@ -4,23 +4,24 @@
 import { z } from "zod";
 import { many, one, q } from "../db.js";
 import { requireAuth, requireOrg, canEdit, HttpError } from "../lib/auth.js";
+import { period } from "../lib/period.js";
 import { enqueue } from "../jobs/worker.js";
 import { ownBrandWords } from "../amazon/market.js";
 import { brandWords, keywordAnalysis, negativeSuggestions, competitorAsins, competitorBrands, shareOfShelf, segmentOf, isAsin } from "../marketing/competitors.js";
 
 const DAYS = [7, 14, 30, 60, 90];
-const daysOf = req => DAYS.includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+const periodOf = req => period(req.query, { presets: DAYS, max: 365 });
 
-async function termRows(orgId, days) {
+async function termRows(orgId, P) {
   const rows = await many(`
     select 'amazon' platform, t.campaign_id, coalesce(c.name, t.campaign_id) campaign_name, t.ad_group, t.targeting, t.match_type, lower(t.search_term) term,
       sum(t.impressions)::int impressions, sum(t.clicks)::int clicks, sum(t.spend)::float spend, sum(t.sales)::float sales, sum(t.orders)::float orders
     from ad_terms t left join campaigns c on c.org_id=t.org_id and c.campaign_id=t.campaign_id
-    where t.org_id=$1 and t.day > current_date - $2::int group by 1, 2, 3, 4, 5, 6, 7
+    where t.org_id=$1 and t.day between $2::date and $3::date group by 1, 2, 3, 4, 5, 6, 7
     union all
     select platform, campaign_id, coalesce(max(campaign_name), campaign_id), ad_group, '', match_type, search_term,
       sum(impressions)::int, sum(clicks)::int, sum(spend)::float, sum(conv_value)::float, sum(conversions)::float
-    from search_terms_ext where org_id=$1 and day > current_date - $2::int group by platform, campaign_id, ad_group, match_type, search_term`, [orgId, days]);
+    from search_terms_ext where org_id=$1 and day between $2::date and $3::date group by platform, campaign_id, ad_group, match_type, search_term`, [orgId, P.from, P.to]);
   return rows.map(r => ({ platform: r.platform, campaignId: r.campaign_id, campaignName: r.campaign_name, adGroup: r.ad_group, targeting: r.targeting, match: r.match_type,
     term: r.term, impressions: r.impressions, clicks: r.clicks, spend: r.spend, sales: r.sales, orders: r.orders }));
 }
@@ -44,7 +45,7 @@ const sources = (rows, c) => ({ amazonTerms: rows.some(r => r.platform === "amaz
 export default async function competitorRoutes(app) {
   app.get("/api/competitors", { preHandler: requireAuth }, async req => {
     requireOrg(req);
-    const days = daysOf(req), o = req.org.id, [rows, c] = await Promise.all([termRows(o, days), context(o)]);
+    const PR = periodOf(req), days = PR.days, o = req.org.id, [rows, c] = await Promise.all([termRows(o, PR), context(o)]);
     const [cat, snaps, offers, run, names] = await Promise.all([
       many("select asin, data from asin_catalog where org_id=$1", [o]),
       many("select keyword, fetched_at, items from catalog_snapshots where org_id=$1 order by keyword", [o]),
@@ -60,7 +61,7 @@ export default async function competitorRoutes(app) {
     const byBrand = new Map();
     for (const a of asins) if (a.brand) { const x = byBrand.get(a.brand) || { brand: a.brand, asins: 0, spend: 0, sales: 0, orders: 0, clicks: 0 }; x.asins++; x.spend += a.spend; x.sales += a.sales; x.orders += a.orders; x.clicks += a.clicks; byBrand.set(a.brand, x); }
     return {
-      days, sources: sources(rows, c), targetAcos: c.targetAcos, ownBrand: c.own, watch: c.watch,
+      days, from: PR.from, to: PR.to, custom: PR.custom, sources: sources(rows, c), targetAcos: c.targetAcos, ownBrand: c.own, watch: c.watch,
       asins: asins.slice(0, 200), asinBrands: [...byBrand.values()].sort((a, b) => b.spend - a.spend).slice(0, 20),
       brands: competitorBrands(rows, c.comp),
       split: Object.keys(split).map(k => ({ key: k, spend: Math.round(split[k] * 100) / 100, sales: Math.round(sales[k] * 100) / 100 })),
@@ -96,10 +97,10 @@ export default async function competitorRoutes(app) {
 
   app.get("/api/competitors/negatives", { preHandler: requireAuth }, async req => {
     requireOrg(req);
-    const days = daysOf(req), minClicks = Math.max(3, Math.min(100, Number(req.query.minClicks) || 10));
-    const [rows, c] = await Promise.all([termRows(req.org.id, days), context(req.org.id)]);
+    const PR = periodOf(req), days = PR.days, minClicks = Math.max(3, Math.min(100, Number(req.query.minClicks) || 10));
+    const [rows, c] = await Promise.all([termRows(req.org.id, PR), context(req.org.id)]);
     const suggestions = negativeSuggestions(rows, { targetAcos: c.targetAcos, minClicks, own: c.own, existing: c.existing });
-    return { days, minClicks, sources: sources(rows, c), targetAcos: c.targetAcos, ownBrand: c.own,
+    return { days, from: PR.from, to: PR.to, custom: PR.custom, minClicks, sources: sources(rows, c), targetAcos: c.targetAcos, ownBrand: c.own,
       suggestions: suggestions.slice(0, 300), wasted: Math.round(suggestions.filter(s => s.orders === 0).reduce((n, s) => n + s.spend, 0)),
       negatives: c.negs };
   });
@@ -151,9 +152,9 @@ export default async function competitorRoutes(app) {
 
   app.get("/api/competitors/keywords", { preHandler: requireAuth }, async req => {
     requireOrg(req);
-    const days = daysOf(req), platform = ["amazon", "google"].includes(req.query.platform) ? req.query.platform : null;
-    const [all, c] = await Promise.all([termRows(req.org.id, days), context(req.org.id)]);
+    const PR = periodOf(req), days = PR.days, platform = ["amazon", "google"].includes(req.query.platform) ? req.query.platform : null;
+    const [all, c] = await Promise.all([termRows(req.org.id, PR), context(req.org.id)]);
     const rows = platform ? all.filter(r => r.platform === platform) : all;
-    return { days, platform, sources: sources(all, c), targetAcos: c.targetAcos, ownBrand: c.own, competitors: c.comp, ...keywordAnalysis(rows, { own: c.own, comp: c.comp, targetAcos: c.targetAcos }) };
+    return { days, from: PR.from, to: PR.to, custom: PR.custom, platform, sources: sources(all, c), targetAcos: c.targetAcos, ownBrand: c.own, competitors: c.comp, ...keywordAnalysis(rows, { own: c.own, comp: c.comp, targetAcos: c.targetAcos }) };
   });
 }

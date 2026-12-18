@@ -1,13 +1,13 @@
 /* Analytics › Marketing ROI: ad spend by channel against the sales each channel brought in. Data: /api/roi. */
 function roiLoad() {
-  const days = S.roiDays || 30;
-  S.roi = { loading: true, days };
-  api("GET", "/api/roi?days=" + days).then(r => { S.roi = r; render(); }).catch(e => { S.roi = { error: e.message, days }; render(); });
+  const qs = ppQS("roi", 30);
+  S.roi = { loading: true, qs };
+  api("GET", "/api/roi?" + qs).then(r => { S.roi = { ...r, qs }; render(); }).catch(e => { S.roi = { error: e.message, qs }; render(); });
 }
 VIEWS["analytics-roi"] = () => {
-  if (!S.roi || S.roi.days !== (S.roiDays || 30)) roiLoad();
-  const R = S.roi, days = S.roiDays || 30;
-  const periodSel = `<label class="f" style="flex-direction:row;align-items:center;gap:8px">Period <select class="inp" id="roiDays">${[[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [180, "Last 6 months"], [365, "Last year"]].map(([v, l]) => `<option value="${v}"${days === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
+  if (!S.roi || S.roi.qs !== ppQS("roi", 30)) roiLoad();
+  const R = S.roi, days = R.days || ppDays("roi", 30);
+  const periodSel = ppSel("roi", [[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [180, "Last 6 months"], [365, "Last year"]], 30, { label: "Period" });
   const top = head("Marketing ROI", "What you spend on ads and marketing against the sales it brings in, by channel and campaign.", periodSel);
   if (!R || R.loading) return top + `<p class="note">Loading…</p>`;
   if (R.error) return top + card("Couldn't load", `<p class="note">${esc(R.error)}</p>`);

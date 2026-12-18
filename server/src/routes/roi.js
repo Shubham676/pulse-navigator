@@ -2,6 +2,7 @@
 // against the sales each channel brought in (Shopify orders by UTM tags and referrer, Amazon ads-attributed sales).
 import { many, one } from "../db.js";
 import { requireAuth, requireOrg } from "../lib/auth.js";
+import { period, addDays } from "../lib/period.js";
 import { CHANNELS } from "../marketing/attribution.js";
 
 const IST = "Asia/Kolkata";
@@ -10,17 +11,17 @@ const AD_CATS = { "Meta ads": "meta_ads", "Google ads": "google_ads", "Other ads
 export default async function roiRoutes(app) {
   app.get("/api/roi", { preHandler: requireAuth }, async req => {
     requireOrg(req);
-    const org = req.org.id, days = [7, 14, 30, 60, 90, 180, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
-    const P = (sql, args = []) => many(sql, [org, days, ...args]);
-    // window: the last `days` days including today, Indian time; "prev" is the period before it
-    const W = `(now() at time zone '${IST}')::date - ($2::int - 1)`, TO = `(now() at time zone '${IST}')::date`;
+    const PR = period(req.query, { presets: [7, 14, 30, 60, 90, 180, 365], max: 730 }), org = req.org.id, days = PR.days;
+    // window: the last `days` days including today, or custom dates (Indian calendar days); "prev" is the same length just before it.
+    // Every query uses $2 (start) and $3 (end): P runs it on the window, PP on the previous window.
+    const P = (sql, args = []) => many(sql, [org, PR.from, PR.to, ...args]), PP = sql => many(sql, [org, PR.prevFrom, PR.prevTo]);
+    const W = "$2::date", TO = "$3::date";
     const inW = col => `(${col} at time zone '${IST}')::date between ${W} and ${TO}`;
-    const inPrev = col => `(${col} at time zone '${IST}')::date between ${W} - $2::int and ${W} - 1`;
 
     const [shop, shopPrev, shopDaily, firsts, amz, amzPrev, amzDaily, amzAds, amzAdsPrev, amzAdsDaily, meta, metaPrev, metaDaily, metaCamps, utmCamps, expenses, metaConn] = await Promise.all([
       P(`select coalesce(channel, 'unknown') as channel, count(*)::int as orders, coalesce(sum(subtotal), 0)::float8 as revenue from shopify_orders
           where org_id=$1 and cancelled_at is null and ${inW("created_at")} group by 1`),
-      P(`select coalesce(channel, 'unknown') as channel, coalesce(sum(subtotal), 0)::float8 as revenue from shopify_orders where org_id=$1 and cancelled_at is null and ${inPrev("created_at")} group by 1`),
+      PP(`select coalesce(channel, 'unknown') as channel, coalesce(sum(subtotal), 0)::float8 as revenue from shopify_orders where org_id=$1 and cancelled_at is null and ${inW("created_at")} group by 1`),
       P(`select (created_at at time zone '${IST}')::date::text as d, coalesce(sum(subtotal), 0)::float8 as revenue,
                 coalesce(sum(subtotal) filter (where channel = 'meta_ads'), 0)::float8 as meta_rev, coalesce(sum(subtotal) filter (where channel = 'google_ads'), 0)::float8 as google_rev
            from shopify_orders where org_id=$1 and cancelled_at is null and ${inW("created_at")} group by 1`),
@@ -29,18 +30,18 @@ export default async function roiRoutes(app) {
            from shopify_orders where org_id=$1 and cancelled_at is null and customer_key is not null) x where rn = 1 and ${inW("created_at")} group by 1`),
       P(`select coalesce(sum(case when oi.item_price > 0 then oi.item_price else oi.quantity * coalesce(p.price, 0) end), 0)::float8 as revenue, count(distinct oi.order_id)::int as orders
            from order_items oi left join products p on p.org_id = oi.org_id and p.sku = oi.sku where oi.org_id=$1 and oi.status <> 'Cancelled' and ${inW("oi.purchased_at")}`),
-      P(`select coalesce(sum(case when oi.item_price > 0 then oi.item_price else oi.quantity * coalesce(p.price, 0) end), 0)::float8 as revenue
-           from order_items oi left join products p on p.org_id = oi.org_id and p.sku = oi.sku where oi.org_id=$1 and oi.status <> 'Cancelled' and ${inPrev("oi.purchased_at")}`),
+      PP(`select coalesce(sum(case when oi.item_price > 0 then oi.item_price else oi.quantity * coalesce(p.price, 0) end), 0)::float8 as revenue
+           from order_items oi left join products p on p.org_id = oi.org_id and p.sku = oi.sku where oi.org_id=$1 and oi.status <> 'Cancelled' and ${inW("oi.purchased_at")}`),
       P(`select (oi.purchased_at at time zone '${IST}')::date::text as d, coalesce(sum(case when oi.item_price > 0 then oi.item_price else oi.quantity * coalesce(p.price, 0) end), 0)::float8 as revenue
            from order_items oi left join products p on p.org_id = oi.org_id and p.sku = oi.sku where oi.org_id=$1 and oi.status <> 'Cancelled' and ${inW("oi.purchased_at")} group by 1`),
       P(`select coalesce(sum(spend), 0)::float8 as spend, coalesce(sum(sales), 0)::float8 as sales, coalesce(sum(orders), 0)::int as orders, coalesce(sum(clicks), 0)::int as clicks
            from ad_daily where org_id=$1 and day between ${W} and ${TO}`),
-      P(`select coalesce(sum(spend), 0)::float8 as spend, coalesce(sum(sales), 0)::float8 as sales from ad_daily where org_id=$1 and day between ${W} - $2::int and ${W} - 1`),
+      PP(`select coalesce(sum(spend), 0)::float8 as spend, coalesce(sum(sales), 0)::float8 as sales from ad_daily where org_id=$1 and day between ${W} and ${TO}`),
       P(`select day::text as d, sum(spend)::float8 as spend from ad_daily where org_id=$1 and day between ${W} and ${TO} group by 1`),
       P(`select coalesce(sum(spend), 0)::float8 as spend, coalesce(sum(purchase_value), 0)::float8 as value, coalesce(sum(purchases), 0)::float8 as purchases,
                 coalesce(sum(clicks), 0)::int as clicks, coalesce(sum(impressions), 0)::bigint::float8 as impressions, max(currency) as currency
            from ad_spend_daily where org_id=$1 and platform='meta' and day between ${W} and ${TO}`),
-      P(`select coalesce(sum(spend), 0)::float8 as spend from ad_spend_daily where org_id=$1 and platform='meta' and day between ${W} - $2::int and ${W} - 1`),
+      PP(`select coalesce(sum(spend), 0)::float8 as spend from ad_spend_daily where org_id=$1 and platform='meta' and day between ${W} and ${TO}`),
       P(`select day::text as d, sum(spend)::float8 as spend from ad_spend_daily where org_id=$1 and platform='meta' and day between ${W} and ${TO} group by 1`),
       P(`select a.campaign_id as id, max(a.campaign_name) as name, sum(a.spend)::float8 as spend, sum(a.purchases)::float8 as purchases, sum(a.purchase_value)::float8 as value,
                 sum(a.clicks)::int as clicks, coalesce(o.orders, 0)::int as orders, coalesce(o.revenue, 0)::float8 as revenue
@@ -50,14 +51,14 @@ export default async function roiRoutes(app) {
       P(`select coalesce(channel, 'unknown') as channel, utm_source as source, utm_campaign as campaign, count(*)::int as orders, sum(subtotal)::float8 as revenue
            from shopify_orders where org_id=$1 and cancelled_at is null and utm_campaign is not null and ${inW("created_at")} group by 1, 2, 3 order by 5 desc limit 30`),
       P(`select category, spent_on::text as d, amount::float8 as amount, monthly from expenses
-          where org_id=$1 and (category = any($3) or category = 'Marketing (other)') and spent_on <= ${TO} and (monthly or spent_on >= ${W} - $2::int)`, [Object.keys(AD_CATS)]),
+          where org_id=$1 and (category = any($4) or category = 'Marketing (other)') and spent_on <= ${TO} and (monthly or spent_on >= ${W} - $5::int)`, [Object.keys(AD_CATS), days]),
       one(`select status, last_sync_at from integrations where org_id=$1 and platform='meta_ads'`, [org])
     ]);
     const conns = await many(`select platform, status, last_sync_at from integrations where org_id=$1 and platform in ('google_ads', 'ga4')`, [org]);
     const [gSum, gPrev, gDaily, gCamps, ga] = await Promise.all([
       P(`select coalesce(sum(spend), 0)::float8 as spend, coalesce(sum(purchase_value), 0)::float8 as value, coalesce(sum(purchases), 0)::float8 as conversions, coalesce(sum(clicks), 0)::int as clicks
            from ad_spend_daily where org_id=$1 and platform='google' and day between ${W} and ${TO}`),
-      P(`select coalesce(sum(spend), 0)::float8 as spend from ad_spend_daily where org_id=$1 and platform='google' and day between ${W} - $2::int and ${W} - 1`),
+      PP(`select coalesce(sum(spend), 0)::float8 as spend from ad_spend_daily where org_id=$1 and platform='google' and day between ${W} and ${TO}`),
       P(`select day::text as d, sum(spend)::float8 as spend from ad_spend_daily where org_id=$1 and platform='google' and day between ${W} and ${TO} group by 1`),
       P(`select a.campaign_id as id, max(a.campaign_name) as name, sum(a.spend)::float8 as spend, sum(a.purchases)::float8 as purchases, sum(a.purchase_value)::float8 as value,
                 sum(a.clicks)::int as clicks, coalesce(o.orders, 0)::int as orders, coalesce(o.revenue, 0)::float8 as revenue
@@ -73,9 +74,8 @@ export default async function roiRoutes(app) {
     const shopConn = await one(`select status, last_sync_at from connections where org_id=$1 and kind='shopify'`, [org]);
 
     // Manual spend in the window (and previous window). A monthly expense counts days/30 of its amount for each window it covers.
-    const todayIst = new Date(new Date().toLocaleString("en-US", { timeZone: IST }));
-    const dayStr = n => { const d = new Date(todayIst); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
-    const wFrom = dayStr(days - 1), wTo = dayStr(0), pFrom = dayStr(2 * days - 1), pTo = dayStr(days);
+    const dayStr = n => addDays(PR.to, -n);
+    const wFrom = PR.from, wTo = PR.to, pFrom = PR.prevFrom, pTo = PR.prevTo;
     const manual = { cur: {}, prev: {}, daily: {} };
     for (const e of expenses) {
       const key = AD_CATS[e.category] || "unallocated";
@@ -132,7 +132,7 @@ export default async function roiRoutes(app) {
     }
 
     return {
-      days, from: wFrom, to: wTo,
+      days, from: wFrom, to: wTo, custom: PR.custom,
       totals: { revenue: shopRev + amzRev, shopRevenue: shopRev, amazonRevenue: amzRev, orders: shopOrders + amz[0].orders, adSpend, otherMarketing, spend: adSpend + otherMarketing,
         newCustomers: Object.values(firstBy).reduce((a, b) => a + b, 0), prevRevenue: prevShop + amzPrev[0].revenue, prevSpend },
       channels: rows,

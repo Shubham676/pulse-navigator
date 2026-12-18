@@ -8,6 +8,7 @@ import { one, many, q } from "../db.js";
 import { config } from "../config.js";
 import { encrypt, decrypt, randomToken, hmacHex, safeEqual } from "../lib/crypto.js";
 import { requireAuth, requireOrg, canAdmin, canEdit, HttpError, audit, basePath } from "../lib/auth.js";
+import { period } from "../lib/period.js";
 import { signState, checkState } from "../lib/oauth-state.js";
 import { PLATFORMS, CATEGORIES, byId } from "../integrations/catalog.js";
 import { TESTERS } from "../integrations/testers.js";
@@ -131,23 +132,23 @@ export default async function integrationRoutes(app) {
   // Razorpay: payments, fees, refunds and settlements for the connection page
   app.get("/api/integrations/razorpay/summary", { preHandler: requireAuth }, async req => {
     requireOrg(req);
-    const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30, org = req.org.id;
-    const W = `(created_at at time zone 'Asia/Kolkata')::date > (now() at time zone 'Asia/Kolkata')::date - $2::int`;
+    const PR = period(req.query, { presets: [7, 30, 90], max: 730 }), days = PR.days, org = req.org.id;
+    const W = `(created_at at time zone 'Asia/Kolkata')::date between $2::date and $3::date`;
     const [tot, byMethod, setl, setlTot, recon] = await Promise.all([
       one(`select count(*) filter (where status in ('captured','refunded'))::int as captured_n, count(*) filter (where status = 'failed')::int as failed_n,
              coalesce(sum(amount) filter (where status in ('captured','refunded')), 0)::float8 as captured, coalesce(sum(fee) filter (where status in ('captured','refunded')), 0)::float8 as fees,
              coalesce(sum(tax) filter (where status in ('captured','refunded')), 0)::float8 as tax, coalesce(sum(amount_refunded), 0)::float8 as refunded
-           from razorpay_payments where org_id=$1 and ${W}`, [org, days]),
+           from razorpay_payments where org_id=$1 and ${W}`, [org, PR.from, PR.to]),
       many(`select coalesce(method, 'other') as method, count(*)::int as n, sum(amount)::float8 as amount, sum(fee)::float8 as fees
-              from razorpay_payments where org_id=$1 and status in ('captured','refunded') and ${W} group by 1 order by 3 desc`, [org, days]),
+              from razorpay_payments where org_id=$1 and status in ('captured','refunded') and ${W} group by 1 order by 3 desc`, [org, PR.from, PR.to]),
       many(`select id, amount::float8 as amount, fees::float8 as fees, tax::float8 as tax, status, utr, created_at from razorpay_settlements where org_id=$1 order by created_at desc limit 10`, [org]),
-      one(`select coalesce(sum(amount), 0)::float8 as amount, count(*)::int as n from razorpay_settlements where org_id=$1 and ${W}`, [org, days]),
+      one(`select coalesce(sum(amount), 0)::float8 as amount, count(*)::int as n from razorpay_settlements where org_id=$1 and ${W}`, [org, PR.from, PR.to]),
       one(`select count(*) filter (where o.payment_ref is not null)::int as with_ref, count(p.id)::int as matched,
              count(*) filter (where o.payment_ref is not null and p.id is null)::int as missing
            from shopify_orders o left join razorpay_payments p on p.org_id = o.org_id and p.id = o.payment_ref
-          where o.org_id=$1 and o.cancelled_at is null and (o.created_at at time zone 'Asia/Kolkata')::date > (now() at time zone 'Asia/Kolkata')::date - $2::int`, [org, days])
+          where o.org_id=$1 and o.cancelled_at is null and (o.created_at at time zone 'Asia/Kolkata')::date between $2::date and $3::date`, [org, PR.from, PR.to])
     ]);
-    return { days, ...tot, byMethod, settlements: setl, settled: setlTot.amount, settlementsN: setlTot.n, recon };
+    return { days, from: PR.from, to: PR.to, custom: PR.custom, ...tot, byMethod, settlements: setl, settled: setlTot.amount, settlementsN: setlTot.n, recon };
   });
 
   // Ad and analytics platforms (Meta Ads, Google Ads, GA4): pull now (also runs every few hours)
@@ -220,16 +221,16 @@ export default async function integrationRoutes(app) {
     requireOrg(req);
     const platform = req.params.platform;
     if (!SHIPPING_PLATFORMS.includes(platform)) throw new HttpError(404, "Unknown shipping partner.");
-    const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
+    const PR = period(req.query, { def: 30, max: 365 }), days = PR.days;
     const rows = await many(`select awb, shipment_id, order_id, order_ref, order_display_id, status, sub_status, carrier, shipment_type, edd, original_edd, delivered_at, tracking_url, first_event_at, last_event_at, history, location
-      from shipments where org_id=$1 and source=$3 and last_event_at >= now() - ($2 || ' days')::interval order by last_event_at desc limit 5000`, [req.org.id, String(days), platform]);
+      from shipments where org_id=$1 and source=$3 and (last_event_at at time zone 'Asia/Kolkata')::date between $2::date and $4::date order by last_event_at desc limit 5000`, [req.org.id, PR.from, platform, PR.to]);
     const counts = {};
     for (const r of rows) { r.group = statusGroup(r.status, r.shipment_type); counts[r.group] = (counts[r.group] || 0) + 1; r.late = !r.delivered_at && r.edd && new Date(r.edd) < new Date() && !["delivered", "rto", "cancelled"].includes(r.group); }
     const g = String(req.query.group || ""), qq = String(req.query.q || "").trim().toLowerCase();
     const list = rows.filter(r => (!g || (g === "late" ? r.late : r.group === g)) && (!qq || [r.awb, r.order_ref, r.order_display_id, r.order_id, r.carrier].some(v => v && v.toLowerCase().includes(qq))));
     const last = await one("select max(received_at) last, count(*) filter (where not verified)::int unverified from webhook_events where org_id=$1 and platform=$2 and received_at >= now() - interval '7 days'", [req.org.id, platform]);
     const integ = await one("select last_sync_at, sync_message from integrations where org_id=$1 and platform=$2", [req.org.id, platform]);
-    return { days, platform, lastSyncAt: integ?.last_sync_at || null, syncMessage: integ?.sync_message || null, total: rows.length, counts: { ...counts, late: rows.filter(r => r.late).length }, shipments: list.slice(0, 500), lastEventAt: last?.last || null, unverified: last?.unverified || 0 };
+    return { days, from: PR.from, to: PR.to, custom: PR.custom, platform, lastSyncAt: integ?.last_sync_at || null, syncMessage: integ?.sync_message || null, total: rows.length, counts: { ...counts, late: rows.filter(r => r.late).length }, shipments: list.slice(0, 500), lastEventAt: last?.last || null, unverified: last?.unverified || 0 };
   });
 
   app.post("/api/integrations/:platform/test", { preHandler: requireAuth }, async req => {
