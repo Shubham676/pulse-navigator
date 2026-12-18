@@ -309,7 +309,14 @@ svg.ch .grid line{stroke:var(--line)}
 #orgSel{max-width:200px}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}
 @keyframes sp{to{transform:rotate(360deg)}}
-@media (max-width:860px){.app{grid-template-columns:70px 1fr}.rail a{width:60px}.side{display:none}.top .hide-s{display:none}}
+.side-btn,.side-scrim{display:none}
+@media (max-width:860px){.app{grid-template-columns:70px 1fr}.rail a{width:60px}.side{display:none}.top .hide-s{display:none}
+  /* phones and small tablets: the section menu slides in next to the rail from the menu button */
+  .side-btn{display:grid}
+  .app.side-open .side{display:block;position:fixed;left:70px;top:0;bottom:0;height:auto;width:min(300px,calc(100vw - 118px));z-index:60;box-shadow:20px 0 50px -20px rgba(0,0,0,.35);animation:sideIn .18s ease-out}
+  .app.side-open .side-scrim{display:block;position:fixed;inset:0;left:70px;background:rgba(0,0,0,.35);z-index:59}}
+@media (max-width:600px){.top{padding:8px 10px;gap:6px}.top .crumb{display:none}#orgSel{min-width:0;max-width:32vw;flex:1 1 auto}.wallet{margin-left:auto}.wallet>span{font-size:0}.wallet>span b{font-size:13px}}
+@keyframes sideIn{from{transform:translateX(-24px);opacity:.4}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* Help and support chat */
@@ -363,8 +370,10 @@ svg.ch .grid line{stroke:var(--line)}
     <button class="avatar" id="userBtn" type="button" aria-label="Account menu">··</button>
   </nav>
   <aside class="side" id="side" aria-label="Section"></aside>
+  <div class="side-scrim" id="sideScrim"></div>
   <div class="main">
     <header class="top">
+      <button class="iconbtn side-btn" type="button" id="sideBtn" aria-label="Open section menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
       <select class="sel" id="orgSel" aria-label="Brand"></select>
       <div class="crumb" id="crumb"></div>
             <span class="chip hide-s" id="fresh" title="Latest data"></span>

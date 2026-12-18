@@ -14,6 +14,7 @@ Newest first. The version and date also show at the bottom of the app's side men
     - **Standard report**: 7, 30, 60 or 90 days, or custom dates.
     - **Coupons and Deals**: show what was running in a period (all time by default).
   - **Meta Ads, Google Ads, All ad channels, Marketing ROI, Competitor analysis, Negative targeting, Keyword analysis, Shipments, Courier metrics, Velocity/JustShyp shipments and Razorpay**: every period list now has **Custom dates**.
+- **Phones and small tablets**: a menu button (☰) at the top left opens the section menu (for example Ads › Negative targeting), which was hidden on small screens. Tap a page, outside the menu or press Escape to close it. The top bar now fits on a phone, so the wallet and notifications show.
 - **API**: new `GET /api/data/period?from=&to=` returns, for any range, Amazon transactions, Razorpay fees, Amazon ad spend, orders by hour and by day and hour, revenue by state, and the channel split (Amazon and Shopify together). The period endpoints above accept `from` and `to` (YYYY-MM-DD, Indian calendar days, both included) as well as `days`, and return `from`, `to` and `custom`. A start after the end, a start in the future, an impossible date or a range over the endpoint's limit is refused with a 400. An end date in the future is cut to today.
 
 ## 1.19.0 (12 Dec 2026)

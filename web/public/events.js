@@ -158,7 +158,13 @@ document.addEventListener("click", async e => {
 function newOrgModal() { modal(`<button type="button" class="btn sm ghost x" data-act="close" aria-label="Close">✕</button><h3 id="mTitle">Add a brand</h3><p class="note" style="margin-top:0">Each brand has its own data, team and wallet.</p><form id="orgNewForm" style="display:flex;gap:8px;margin-top:12px"><input class="inp" id="newOrgName" placeholder="Brand name" aria-label="Brand name"><button class="btn pri" type="submit">Add</button></form>`); }
 
 $("scrim").addEventListener("click", e => { if (e.target === $("scrim")) closeModal(); });
-addEventListener("keydown", e => { if (e.key === "Escape") { closeModal(); $("drawer").hidden = true; $("userMenu")?.remove(); } if (e.key === "Enter" && !e.shiftKey && e.target.id === "chatIn") { e.preventDefault(); const v = e.target.value; e.target.value = ""; ask(v); } });
+/* Section menu on small screens: the menu button opens it; tapping outside, a link or Escape closes it. */
+function sideMenu(open) { $("appRoot").classList.toggle("side-open", open); $("sideBtn").setAttribute("aria-expanded", String(open)); $("sideBtn").setAttribute("aria-label", open ? "Close section menu" : "Open section menu"); }
+$("sideBtn").addEventListener("click", () => sideMenu(!$("appRoot").classList.contains("side-open")));
+$("sideScrim").addEventListener("click", () => sideMenu(false));
+$("side").addEventListener("click", e => { if (e.target.closest("a")) sideMenu(false); });
+addEventListener("hashchange", () => sideMenu(false));
+addEventListener("keydown", e => { if (e.key === "Escape") { closeModal(); sideMenu(false); $("drawer").hidden = true; $("userMenu")?.remove(); } if (e.key === "Enter" && !e.shiftKey && e.target.id === "chatIn") { e.preventDefault(); const v = e.target.value; e.target.value = ""; ask(v); } });
 
 document.addEventListener("change", async e => {
   const t = e.target, d = t.dataset;
